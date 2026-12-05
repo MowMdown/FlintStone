@@ -1,0 +1,53 @@
+# FlintStone firmware builder. One run = one firmware build, then it exits.
+#
+#   docker compose run --rm flintstone        (or: docker compose up)
+#
+# Output: ./out/<OpenWrt version>/*-squashfs-sysupgrade.bin  (the file to flash)
+# Secrets (passwords) go in .env next to this file: copy .env.example to .env.
+# Keep the firmware file private: it contains the WiFi password.
+
+services:
+  flintstone:
+    image: ghcr.io/mowmdown/flintstone-builder:latest   # or a tag, e.g. :v0.2.0
+    container_name: flintstone-builder
+    restart: "no"
+    volumes:
+      - /mnt/user/appdata/flintstone/out:/out       # finished firmware
+      - /mnt/user/appdata/flintstone/cache:/cache   # downloads, reused next time
+    environment:
+      # --- OpenWrt -----------------------------------------------------------
+      # latest = newest stable (25.12.6 today). Pin one to rebuild the same thing.
+      # Supported: 25.12.0 and later (25.12.0 … 25.12.6).
+      # Not supported: 24.10.x and older (no .apk packages, which netui needs).
+      OPENWRT: "latest"
+      # Flint 2. Leave as is.
+      PROFILE: "glinet_gl-mt6000"
+
+      # --- Logins ------------------------------------------------------------
+      # Root (SSH, LuCI) and netui password; also AdGuard Home's (user admin).
+      # Empty: no password baked in; set it over SSH and finish AdGuard at :3000.
+      ROUTER_PASSWORD: "${ROUTER_PASSWORD:-}"
+      NETUI_USER: "netui"
+
+      # --- Router ------------------------------------------------------------
+      HOSTNAME_SET: "FlintStone"
+      LAN_IP: "192.168.1.1"            # pick one that differs from the eero's LAN
+      TIMEZONE: "EST5EDT,M3.2.0,M11.1.0"   # POSIX form; UTC if empty
+      ZONENAME: "America/New_York"     # name shown in netui
+
+      # --- WiFi --------------------------------------------------------------
+      # Empty WIFI_SSID: WiFi stays off (OpenWrt's default); set it up in netui.
+      WIFI_SSID: ""
+      WIFI_KEY: "${WIFI_KEY:-}"        # 8-63 characters, WPA2/WPA3
+      COUNTRY: "US"
+
+      # --- Packages ----------------------------------------------------------
+      # Extra packages baked into the image (they survive firmware upgrades).
+      # Space separated; "-name" removes a default one, e.g. "-luci".
+      # Examples: "luci-app-statistics collectd-mod-thermal iperf3 tcpdump htop"
+      EXTRA_PACKAGES: ""
+
+      # --- App layer (updates itself, kept across upgrades) -------------------
+      AGH_VERSION: "latest"            # AdGuard Home release tag, e.g. v1.0.1
+      TAILSCALE_TRACK: "stable"        # stable or unstable
+      NETBOOTXYZ_VERSION: "latest"     # netboot.xyz release, e.g. 2.0.88

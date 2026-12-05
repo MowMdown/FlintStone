@@ -56,3 +56,10 @@ package public on GitHub.
 ## Build the image yourself
 
 `docker/build-local.sh` does what the workflow does.
+
+## Compose (Unraid)
+
+`compose.yaml` has every setting with its choices. Copy `.env.example` to
+`.env` for the passwords, then `docker compose run --rm flintstone`. The
+firmware lands in `/mnt/user/appdata/flintstone/out/<OpenWrt version>/`.
+
