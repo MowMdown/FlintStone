@@ -798,6 +798,8 @@ export interface TailscaleStatusRaw {
   Self?: TailscalePeerRaw;
   Health?: string[] | null;
   CurrentTailnet?: { Name?: string } | null;
+  /** FlintStone: set while update checks are on. */
+  ClientVersion?: { RunningLatest?: boolean; LatestVersion?: string } | null;
   Peer?: Record<string, TailscalePeerRaw> | null;
 }
 
@@ -805,6 +807,8 @@ export interface TailscalePrefsRaw {
   AdvertiseRoutes?: string[] | null;
   WantRunning?: boolean;
   LoggedOut?: boolean;
+  /** FlintStone: Tailscale's own updater. */
+  AutoUpdate?: { Check?: boolean; Apply?: boolean | null } | null;
 }
 
 export interface TailscaleStatus {
@@ -813,6 +817,9 @@ export interface TailscaleStatus {
   prefs?: TailscalePrefsRaw | null;
   error?: string | null;
   loggingIn?: boolean;
+  /** FlintStone: `tailscale update` is running, and its last output. */
+  updating?: boolean;
+  update_log?: string | null;
 }
 
 // --- netui.packages ---------------------------------------------------------

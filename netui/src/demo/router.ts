@@ -1232,6 +1232,7 @@ export class DemoRouter {
       }),
       'flintstone.images.confirm': () => ({ result: true }),
       'flintstone.images.rollback': () => ({ error: 'Rolling back is not available in the demo.' }),
+      'flintstone.netboot.status': () => ({ dir: '/usr/share/flintstone/netboot', files: ['netboot.xyz.kpxe', 'netboot.xyz.efi', 'netboot.xyz-arm64.efi'] }),
       'flintstone.adguard.status': () => ({ installed: true, running: true, config: '/etc/adguardhome.yaml', web_port: 3000, dns_port: 53 }),
       'flintstone.mode.status': () => ({ ...demoMode, now: Math.floor(Date.now() / 1000) }),
       'flintstone.mode.set': (a) => {

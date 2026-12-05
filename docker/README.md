@@ -34,6 +34,7 @@ All settings are optional; `--help` lists them:
 | `EXTRA_PACKAGES` | | more packages, space separated; `-name` removes one |
 | `AGH_VERSION` | latest | AdGuard Home release, e.g. `v1.0.1` |
 | `TAILSCALE_TRACK` | `stable` | or `unstable` |
+| `NETBOOTXYZ_VERSION` | latest | netboot.xyz release for network boot, e.g. `2.0.88` |
 
 AdGuard Home and Tailscale are downloaded from their own releases (checksums
 checked) into `/opt` on the router: they update themselves and survive

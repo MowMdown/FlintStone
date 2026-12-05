@@ -30,3 +30,6 @@ export const tailscaleUp = () => act('up');
 export const tailscaleDown = () => act('down');
 export const tailscaleLogout = () => act('logout');
 export const tailscaleSet = (routes: string[], exitNode: boolean) => act('set', { routes, exit_node: exitNode });
+// FlintStone: Tailscale's own updater.
+export const tailscaleAutoUpdate = (on: boolean) => act('auto_update', { on });
+export const tailscaleUpdate = () => act('update');

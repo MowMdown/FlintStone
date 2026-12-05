@@ -103,7 +103,16 @@ function images_status() {
 	};
 }
 
+// Network boot: the netboot.xyz loaders the build put in the image.
+const NETBOOT = '/usr/share/flintstone/netboot';
+const NETBOOT_FILES = [ 'netboot.xyz.kpxe', 'netboot.xyz.efi', 'netboot.xyz-arm64.efi' ];
+
 return {
+	'flintstone.netboot': {
+		status: {
+			call: () => ({ dir: NETBOOT, files: filter(NETBOOT_FILES, (f) => access(`${NETBOOT}/${f}`)) })
+		},
+	},
 	'flintstone.images': {
 		status: { call: images_status },
 		confirm: { call: () => run_cmd(`${IMAGES_CMD} confirm`) },

@@ -18,6 +18,7 @@ import {
 } from "../../model/vlans";
 import { vlanColor } from "../../components/vlanStyle";
 import { GuestPortalCard } from "./GuestPortal";
+import { NetbootCard } from "./Netboot";
 import {
   attachedSubnets,
   moveDraft,
@@ -1140,6 +1141,11 @@ export function NetworksPage() {
       {networks && networks.length > 0 && (
         <div class="mt-4">
           <GuestPortalCard networks={networks} />
+        </div>
+      )}
+      {dhcp.data && (
+        <div class="mt-4">
+          <NetbootCard dhcp={dhcp.data} />
         </div>
       )}
       {current && network.data && dhcp.data && (

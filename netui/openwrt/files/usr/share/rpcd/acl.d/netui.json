@@ -46,7 +46,7 @@
 				"netui.firmware": [ "check", "upgrade" ],
 				"netui.speedtest": [ "start" ],
 				"netui.services": [ "adblock_apply", "portal_apply", "portal_auth", "portal_deauth" ],
-				"netui.tailscale": [ "login", "up", "down", "logout", "set" ],
+				"netui.tailscale": [ "login", "up", "down", "logout", "set", "auto_update", "update" ],
 				"netui.users": [ "add", "remove", "password", "role", "root_password" ],
 				"netui.packages": [ "install", "remove" ],
 				"netui.history": [ "begin", "record", "get" ]

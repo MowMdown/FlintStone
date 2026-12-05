@@ -15,6 +15,7 @@
 #   EXTRA_PACKAGES   more packages, space separated; "-name" removes one
 #   AGH_VERSION      AdGuard Home release, e.g. v1.0.1 (default: latest)
 #   TAILSCALE_TRACK  stable (default) or unstable
+#   NETBOOTXYZ_VERSION  netboot.xyz release for network boot, e.g. 2.0.88 (default: latest)
 #
 # AdGuard Home and Tailscale come from their own releases into /opt (the app
 # layer): they update themselves and survive firmware upgrades. With
@@ -96,6 +97,25 @@ fetch_verified "https://pkgs.tailscale.com/$track/$ts_file" "$ts_sum" /tmp/ts.tg
 mkdir -p "$files/opt/tailscale"
 tar -xzf /tmp/ts.tgz -C "$files/opt/tailscale" --strip-components=1 --wildcards '*/tailscale' '*/tailscaled'
 chmod 755 "$files/opt/tailscale/tailscale" "$files/opt/tailscale/tailscaled"
+
+# --- Network boot: netboot.xyz's iPXE loaders (BIOS, UEFI x86-64, UEFI arm64),
+# served over TFTP by dnsmasq when turned on (flintstone.netboot). They only
+# load netboot.xyz's menu from the internet, so they rarely need updating.
+nbx="${NETBOOTXYZ_VERSION:-latest}"
+if [ "$nbx" = latest ]; then
+	nbx_base=https://github.com/netbootxyz/netboot.xyz/releases/latest/download
+else
+	nbx_base="https://github.com/netbootxyz/netboot.xyz/releases/download/$nbx"
+fi
+say "netboot.xyz $nbx"
+nbx_sums="$(curl -fsSL "$nbx_base/netboot.xyz-sha256-checksums.txt")" || die "cannot read netboot.xyz's checksums ($nbx)"
+mkdir -p "$files/usr/share/flintstone/netboot"
+for f in netboot.xyz.kpxe netboot.xyz.efi netboot.xyz-arm64.efi; do
+	sum="$(printf '%s\n' "$nbx_sums" | awk -v f="*$f" '$2 == f || $2 == substr(f, 2) {print $1}')"
+	[ -n "$sum" ] || die "no checksum for $f in netboot.xyz $nbx"
+	fetch_verified "$nbx_base/$f" "$sum" "$files/usr/share/flintstone/netboot/$f"
+done
+chmod 644 "$files"/usr/share/flintstone/netboot/*
 
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 echo "FlintStone ${FLINTSTONE_VERSION} (OpenWrt $OPENWRT, built $(date -u +%F))" >"$files/etc/flintstone_release"

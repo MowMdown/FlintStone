@@ -12,6 +12,13 @@ sqm-scripts: the same CAKE shaping, plus small-packet traffic first and
 optional Gaming first / Video calls first (rules in
 `build/files/usr/share/flintstone/qos/`).
 
+Network Boot (Settings › Networks) serves netboot.xyz to LAN computers that
+boot from the network (PXE): BIOS, UEFI and UEFI on ARM. The build downloads
+the loaders from netboot.xyz's GitHub release and checks their checksums.
+
+Tailscale (VPN page) updates itself: turn on "Update automatically" or use
+"Update", separately from the firmware.
+
 Dual WAN (Settings › Internet › Multi-WAN): WAN2 can be a spare Ethernet port,
 another WiFi network (repeater) or a phone or hotspot over USB, for failover
 or load balancing. Each device can be pinned to a connection (Clients › the

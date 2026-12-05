@@ -35,7 +35,8 @@ function Ext({ href, children }: { href: string; children: string }) {
   );
 }
 
-/** Remote access with Tailscale: works behind carrier-grade NAT, no open port. */
+/** Remote access with Tailscale: works behind carrier-grade NAT, no open port. */import { TailscaleUpdates } from './TailscaleUpdates';
+
 export function TailscaleCard({
   network,
   firewall,
@@ -49,7 +50,9 @@ export function TailscaleCard({
   const qc = useQueryClient();
   const [fast, setFast] = useState(false);
   const [waitingFor, setWaitingFor] = useState(false);
-  const q = useTailscale(fast || waitingFor ? 2_000 : 15_000);
+  const [updating, setUpdating] = useState(false);
+  const q = useTailscale(fast || waitingFor || updating ? 2_000 : 15_000);
+  useEffect(() => setUpdating(!!q.data?.updating), [q.data?.updating]);
   const ts = useMemo(() => normalizeTailscale(q.data), [q.data]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -260,6 +263,7 @@ export function TailscaleCard({
           )}
         </div>
       )}
+      {(ts.state === 'running' || ts.state === 'stopped') && <TailscaleUpdates data={q.data} />}
       {ts.health.length > 0 && ts.state !== 'not-installed' && (
         <ul class="mt-3 space-y-0.5 text-xs text-warn">
           {ts.health.map((h) => (
