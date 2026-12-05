@@ -2,7 +2,11 @@
 # Build FlintStone firmware. All settings are environment variables (docker run -e):
 #
 #   OPENWRT          OpenWrt release, e.g. 25.12.5, or "latest" (default)
-#   PROFILE          device profile (default glinet_gl-mt6000, the Flint 2)
+#   TARGET           flint2 (default) or vm: an x86-64 virtual machine image
+#                    for testing (Unraid/QEMU/Proxmox): no WiFi, and netui is
+#                    also reachable from the WAN side (ssh, http, https)
+#   PROFILE          device profile (default: glinet_gl-mt6000 for flint2,
+#                    generic for vm)
 #   ROUTER_PASSWORD  root and netui password (optional; else set them over ssh)
 #   NETUI_USER       netui login name (default netui)
 #   HOSTNAME_SET     router name (default FlintStone)
@@ -35,8 +39,11 @@ die() { printf 'flintstone-build: %s\n' "$*" >&2; exit 1; }
 case "${1:-}" in -h|--help|help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 OPENWRT="${OPENWRT:-latest}"
-PROFILE="${PROFILE:-glinet_gl-mt6000}"
-TARGET="mediatek/filogic"
+case "${TARGET:-flint2}" in
+flint2) TARGET=mediatek/filogic; PROFILE="${PROFILE:-glinet_gl-mt6000}"; ARCH=arm64; VM= ;;
+vm) TARGET=x86/64; PROFILE="${PROFILE:-generic}"; ARCH=amd64; VM=1 ;;
+*) die "TARGET=$TARGET: use flint2 or vm" ;;
+esac
 DL=https://downloads.openwrt.org
 
 [ -d /out ] || die "mount an output folder at /out (-v /path/on/host:/out)"
@@ -73,7 +80,7 @@ cp /flintstone/packages/*.apk "$work/packages/"
 # --- Files added to the image, plus first-boot settings from the environment
 files="$work/files"
 cp -a /flintstone/files "$files"
-# --- App layer: AdGuard Home and Tailscale from their own releases (arm64)
+# --- App layer: AdGuard Home and Tailscale from their own releases ($ARCH)
 fetch_verified() { # url sha256 dest
 	curl -fsSL -o "$3" "$1" || die "download failed: $1"
 	[ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch: $1"
@@ -84,17 +91,17 @@ if [ "$AGH_VERSION" = latest ]; then
 fi
 say "AdGuard Home $AGH_VERSION"
 agh_base="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_VERSION"
-agh_sum="$(curl -fsSL "$agh_base/checksums.txt" | awk '$2 ~ /AdGuardHome_linux_arm64\.tar\.gz$/ {print $1}')"
-[ -n "$agh_sum" ] || die "no AdGuard Home checksum for linux_arm64 in $AGH_VERSION"
-fetch_verified "$agh_base/AdGuardHome_linux_arm64.tar.gz" "$agh_sum" /tmp/agh.tgz
+agh_sum="$(curl -fsSL "$agh_base/checksums.txt" | awk -v f="AdGuardHome_linux_$ARCH.tar.gz" '$2 ~ ("(^|/|\\*)" f "$") {print $1}')"
+[ -n "$agh_sum" ] || die "no AdGuard Home checksum for linux_$ARCH in $AGH_VERSION"
+fetch_verified "$agh_base/AdGuardHome_linux_$ARCH.tar.gz" "$agh_sum" /tmp/agh.tgz
 mkdir -p "$files/opt/adguardhome"
 tar -xzf /tmp/agh.tgz -C "$files/opt/adguardhome" --strip-components=2 ./AdGuardHome/AdGuardHome
 chmod 755 "$files/opt/adguardhome/AdGuardHome"
 
 track="${TAILSCALE_TRACK:-stable}"
 ts_json="$(curl -fsSL "https://pkgs.tailscale.com/$track/?mode=json")" || die "cannot read Tailscale's $track releases"
-ts_file="$(printf '%s' "$ts_json" | jq -r '.Tarballs.arm64')"
-[ -n "$ts_file" ] && [ "$ts_file" != null ] || die "no Tailscale arm64 build on the $track track"
+ts_file="$(printf '%s' "$ts_json" | jq -r --arg a "$ARCH" '.Tarballs[$a]')"
+[ -n "$ts_file" ] && [ "$ts_file" != null ] || die "no Tailscale $ARCH build on the $track track"
 say "Tailscale $ts_file"
 ts_sum="$(curl -fsSL "https://pkgs.tailscale.com/$track/$ts_file.sha256" | cut -d' ' -f1)"
 fetch_verified "https://pkgs.tailscale.com/$track/$ts_file" "$ts_sum" /tmp/ts.tgz
@@ -239,15 +246,31 @@ uci add_list dhcp.lan.dhcp_option="6,$lan_ip"
 uci commit dhcp
 DNS
 fi
+if [ -n "$VM" ]; then
+	# Test VM: its LAN is usually a virtual network you cannot browse from,
+	# so netui and ssh are open on the WAN side too. Never on a real router.
+	cat >>"$settings" <<'VMWAN'
+uci -q delete firewall.fs_vm_admin
+uci set firewall.fs_vm_admin=rule
+uci set firewall.fs_vm_admin.name='FlintStone VM: admin from WAN'
+uci set firewall.fs_vm_admin.src='wan'
+uci set firewall.fs_vm_admin.proto='tcp'
+uci set firewall.fs_vm_admin.dest_port='22 80 443 3000'
+uci set firewall.fs_vm_admin.target='ACCEPT'
+uci commit firewall
+VMWAN
+fi
 echo 'exit 0' >>"$settings"
 
 packages="$(sed -e 's/#.*//' /flintstone/packages.txt | xargs) ${EXTRA_PACKAGES:-}"
 chown -R builder: "$work"
 
 say "Building the image"
-runuser -u builder -- make -C "$work" image PROFILE="$PROFILE" PACKAGES="$packages" FILES="$files" BIN_DIR="$work/bin-out"
+# A VM's system partition holds the stored images for rollback: make it 1 GiB.
+runuser -u builder -- make -C "$work" image PROFILE="$PROFILE" PACKAGES="$packages" FILES="$files" BIN_DIR="$work/bin-out" \
+	${VM:+ROOTFS_PARTSIZE=1024}
 
-dest="/out/$OPENWRT"
+dest="/out/$OPENWRT${VM:+-vm}"
 rm -rf "$dest" && mkdir -p "$dest"
 cp "$work"/bin-out/*"$PROFILE"* "$dest/"
 cp "$work"/bin-out/*.manifest "$dest/" 2>/dev/null || true
