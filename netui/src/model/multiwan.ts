@@ -270,6 +270,9 @@ export function removeMultiWanOps(ctx: {
     ops.push({ op: 'set', config: 'firewall', section: zone['.name'], values: { network: list(zone.network).filter((n) => n !== WAN2) } });
   }
   ops.push(...diffSection('mwan3', WAN2, mwan3[WAN2], { enabled: '0' }));
+  // Devices pinned to a WAN (model/wanChoice.ts) go back to automatic: a
+  // "WAN2 only" device would otherwise have no internet at all.
+  for (const r of sectionsOfType(mwan3, 'rule')) if (r['.name'].startsWith('fs_dev_')) ops.push({ op: 'delete', config: 'mwan3', section: r['.name'] });
   return ops;
 }
 

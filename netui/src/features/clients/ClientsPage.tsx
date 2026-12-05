@@ -8,6 +8,7 @@ import { AddonMissing } from '../../components/InstallAddon';
 import { normalizeUsage } from '../../model/usage';
 import { limitSummary } from '../../model/speedLimit';
 import { SpeedLimit } from './SpeedLimit';
+import { DeviceWan } from './DeviceWan';
 import { useApply } from '../../api/useApply';
 import {
   clientAddresses,
@@ -467,6 +468,7 @@ function Settings({ c, subnets, dhcp, fw }: { c: Client; subnets: Subnet[]; dhcp
       </FormSection>
 
       {fw && <SpeedLimit c={c} name={name} fw={fw} returnTo={path(c)} />}
+      <DeviceWan c={c} returnTo={path(c)} />
 
       <FormSection title="Access">
         {block?.enabled ? (

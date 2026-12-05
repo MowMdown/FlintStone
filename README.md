@@ -14,7 +14,9 @@ optional Gaming first / Video calls first (rules in
 
 Dual WAN (Settings › Internet › Multi-WAN): WAN2 can be a spare Ethernet port,
 another WiFi network (repeater) or a phone or hotspot over USB, for failover
-or load balancing.
+or load balancing. Each device can be pinned to a connection (Clients › the
+device › Settings › Internet connection): WAN1 or WAN2, with or without
+falling back to the other.
 
 ## Layers
 

@@ -21,6 +21,7 @@ import {
   type Wan2Source,
 } from '../../model/multiwan';
 import { normalizeScan, type Neighbor } from '../../model/rf';
+import { assignedDevices, WAN_CHOICES } from '../../model/wanChoice';
 import { BAND_LABEL, frequencyBand, type Band } from '../../model/wifi';
 import { sectionsOfType, str } from '../../api/uci';
 import { useDraft } from '../../lib/useDraft';
@@ -332,6 +333,33 @@ function MultiWanDrawer({
   );
 }
 
+/** Devices with a connection of their own (Clients › device › Internet connection). */
+function AssignedDevices({ mwan3, dhcp }: { mwan3: UciConfig; dhcp?: UciConfig }) {
+  const devices = assignedDevices(mwan3);
+  if (!devices.length) {
+    return <p class="pt-2 text-xs text-muted">Choose a device’s connection in Clients › the device › Settings.</p>;
+  }
+  const names = new Map<string, string>();
+  for (const h of sectionsOfType(dhcp ?? {}, 'host')) {
+    const name = str(h.name);
+    const macs = Array.isArray(h.mac) ? h.mac : typeof h.mac === 'string' ? h.mac.split(/\s+/) : [];
+    if (name) for (const mac of macs) names.set(mac.toLowerCase(), name);
+  }
+  return (
+    <div class="pt-3">
+      <p class="pb-1 text-xs font-medium">Devices with their own connection</p>
+      <ul class="divide-y divide-line text-sm">
+        {devices.map((d) => (
+          <li key={d.section} class="flex justify-between py-1.5">
+            <span class="truncate">{names.get(d.mac) ?? d.ip ?? d.mac}</span>
+            <span class="text-muted">{WAN_CHOICES[d.choice].label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
  * WAN2 with mwan3. Shows the live state of both connections; set up, edit and
  * remove go through the apply flow (the port change moves LAN membership).
@@ -340,6 +368,7 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
   const apply = useApply();
   const mwan3 = useUci('mwan3');
   const wireless = useUci('wireless');
+  const dhcp = useUci('dhcp');
   const status = useMwanStatus(!!mwan3.data);
   const { sw } = useSwitch();
   const [editing, setEditing] = useState(false);
@@ -394,7 +423,9 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
             [`WAN2 (${sourceLabel(m)})`, <StatusPill s={live?.[WAN2]} />],
           ]}
         />
-      ) : (
+      ) : null}
+      {m.enabled && <AssignedDevices mwan3={mwan3.data} dhcp={dhcp.data} />}
+      {m.enabled ? null : (
         <p class="text-muted">
           Add a second internet connection: a spare port, another WiFi network (repeater) or a phone over USB. netui keeps
           you online through it when the primary one fails, or spreads traffic over both.
@@ -425,6 +456,7 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
           <p class="text-muted">
             Only WAN1 carries traffic afterwards
             {m.source === 'port' ? `, and ${m.port} goes back to being a LAN port` : m.source === 'wifi' ? `, and the router leaves ${m.ssid}` : ''}.
+            {assignedDevices(mwan3.data!).length > 0 && ' Devices with their own connection go back to automatic.'}
           </p>
         </Modal>
       )}
