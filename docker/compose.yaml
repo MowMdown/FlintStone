@@ -10,6 +10,9 @@
 services:
   flintstone:
     image: ghcr.io/mowmdown/flintstone-builder:latest   # or a tag, e.g. :v0.2.0
+    # Get the newest builder on every Compose Up (Compose Manager's Update Stack
+    # skips stopped containers, and this one is always stopped between builds).
+    pull_policy: always
     container_name: flintstone-builder
     restart: "no"
     volumes:
