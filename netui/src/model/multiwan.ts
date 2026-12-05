@@ -53,6 +53,10 @@ export interface MultiWan {
   gateway?: string;
   dns: string[];
   mode: MultiWanMode | 'custom';
+  /** FlintStone: repeater on standby, connected only while WAN1 is down (fs_standby; build's standby service). */
+  standby: boolean;
+  /** On standby and disconnected right now (WAN1 works). */
+  idle: boolean;
 }
 
 function wan2Source(network: UciConfig, wireless: UciConfig | undefined): Wan2Source {
@@ -87,6 +91,8 @@ export function readMultiWan(network: UciConfig, mwan3: UciConfig, wireless?: Uc
     gateway: str(s?.gateway),
     dns: list(s?.dns),
     mode: policy === POLICY.balance ? 'balance' : policy === POLICY.failover ? 'failover' : 'custom',
+    standby: str(sta?.fs_standby) === '1',
+    idle: str(sta?.fs_standby) === '1' && str(sta?.disabled) === '1',
   };
 }
 
@@ -104,6 +110,8 @@ export interface MultiWanDraft {
   /** Comma or space separated; static only. */
   dns: string;
   mode: MultiWanMode;
+  /** Repeater with failover only: idle while WAN1 works. */
+  standby: boolean;
 }
 
 export function multiWanDraft(m: MultiWan, ports: string[], radios: string[] = []): MultiWanDraft {
@@ -120,6 +128,7 @@ export function multiWanDraft(m: MultiWan, ports: string[], radios: string[] = [
     gateway: m.gateway ?? '',
     dns: m.dns.join(', '),
     mode: m.mode === 'balance' ? 'balance' : 'failover',
+    standby: m.standby,
   };
 }
 
@@ -222,6 +231,9 @@ export function multiWanOps(
   return ops;
 }
 
+/** Standby needs both: a repeater, used for failover. */
+export const standbyOn = (d: Pick<MultiWanDraft, 'source' | 'mode' | 'standby'>) => d.source === 'wifi' && d.mode === 'failover' && d.standby;
+
 /** The repeater's wifi-iface: added, changed, or removed when WAN2 uses another source. */
 function staOps(d: MultiWanDraft, wireless: UciConfig | undefined): UciOp[] {
   const sta = wireless?.[STA];
@@ -233,7 +245,8 @@ function staOps(d: MultiWanDraft, wireless: UciConfig | undefined): UciOp[] {
     ssid: d.ssid,
     encryption: d.security,
     key: needsKey(d.security) ? d.key : '',
-    disabled: '',
+    // On standby the router's standby service turns it on and off; leave `disabled` to it.
+    ...(standbyOn(d) ? { fs_standby: '1' } : { fs_standby: '', disabled: '' }),
   };
   if (sta) return diffSection('wireless', STA, sta, values);
   return [

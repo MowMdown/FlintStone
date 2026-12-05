@@ -49,6 +49,7 @@ const draft: MultiWanDraft = {
   gateway: '',
   dns: '',
   mode: 'failover',
+  standby: false,
 };
 const repeater: MultiWanDraft = { ...draft, source: 'wifi', radio: 'radio0', ssid: 'Cafe WiFi', security: 'sae-mixed', key: 'coffee1234' };
 
@@ -132,6 +133,22 @@ describe('multi-WAN', () => {
     expect(readMultiWan(next.network, next.mwan3, next.wireless)).toMatchObject({ enabled: true, source: 'wifi', radio: 'radio0', ssid: 'Cafe WiFi' });
     const sw = normalizeSwitch(next.network, next.firewall, b.f.deviceStatus(), b.f.board());
     expect(sw.ports.filter((p) => p.name.startsWith('lan')).every((p) => p.role === 'lan')).toBe(true);
+  });
+
+  it('FlintStone: puts the repeater on standby, leaving it to the router to switch on and off', () => {
+    const b = bench('plain');
+    const on = apply(b.configs, multiWanOps({ ...repeater, standby: true }, b.ctx));
+    expect(on.wireless.wanb_sta).toMatchObject({ fs_standby: '1' });
+    // The router idles it; applying again leaves that alone.
+    on.wireless.wanb_sta!.disabled = '1';
+    const ctx = { ...b.ctx, network: on.network, firewall: on.firewall, mwan3: on.mwan3, wireless: on.wireless };
+    expect(readMultiWan(on.network, on.mwan3, on.wireless)).toMatchObject({ standby: true, idle: true });
+    const again = apply({ network: on.network, firewall: on.firewall, mwan3: on.mwan3, wireless: on.wireless }, multiWanOps({ ...repeater, standby: true, ssid: 'Cafe 2' }, ctx));
+    expect(again.wireless.wanb_sta).toMatchObject({ disabled: '1', fs_standby: '1', ssid: 'Cafe 2' });
+    // Off (or load balancing): connected all the time.
+    const off = apply({ network: on.network, firewall: on.firewall, mwan3: on.mwan3, wireless: on.wireless }, multiWanOps({ ...repeater, mode: 'balance', standby: true }, ctx));
+    expect(off.wireless.wanb_sta!.disabled).toBeUndefined();
+    expect(off.wireless.wanb_sta!.fs_standby).toBeUndefined();
   });
 
   it('validates the repeater network name and password', () => {
