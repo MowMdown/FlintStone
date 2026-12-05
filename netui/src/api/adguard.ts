@@ -12,7 +12,7 @@ export interface AdGuardStatus {
   web_port?: number | null;
   dns_port?: number | null;
   /** FlintStone: set up with AdGuard's own wizard (null without the script). */
-  setup?: { configured: boolean; setting_up: boolean; router_dns_port: number } | null;
+  setup?: { configured: boolean; setting_up: boolean; enabled?: boolean; router_dns_port: number } | null;
 }
 
 export const adguardKey = ['flintstone.adguard', 'status'] as const;
@@ -26,7 +26,7 @@ export function useAdGuard() {
   });
 }
 
-async function act(method: 'setup' | 'revert'): Promise<void> {
+async function act(method: 'setup' | 'revert' | 'on' | 'off'): Promise<void> {
   const r = await call<{ error?: string }>('flintstone.adguard', method);
   if (r?.error) throw new Error(r.error);
 }
@@ -35,4 +35,6 @@ async function act(method: 'setup' | 'revert'): Promise<void> {
 export const adguardSetup = () => act('setup');
 /** Give up on the wizard: the router's DNS back on 53. */
 export const adguardRevert = () => act('revert');
+/** Turn AdGuard Home on or off; off gives DNS back to the router. */
+export const adguardSwitch = (on: boolean) => act(on ? 'on' : 'off');
 

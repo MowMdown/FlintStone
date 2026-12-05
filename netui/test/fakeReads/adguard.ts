@@ -18,6 +18,12 @@ export const handle: FakeReadHandler = (object, method, _args, router) => {
     s.setup = { ...s.setup, setting_up: true, router_dns_port: 3053 };
     return { result: true };
   }
+  if ((method === 'on' || method === 'off') && s.setup) {
+    const on = method === 'on';
+    s.setup = { ...s.setup, enabled: on, router_dns_port: on ? 3053 : 53 };
+    s.running = on;
+    return { result: true };
+  }
   if (method === 'revert' && s.setup) {
     s.setup = { ...s.setup, setting_up: false, router_dns_port: 53 };
     return { result: true };

@@ -6,4 +6,8 @@ uci -q batch <<UCI
 set system.@system[0].hostname='FlintStone'
 commit system
 UCI
+# Some ISPs send router advertisements every few seconds; each one re-applies
+# the LAN's IPv6 address and route (and tailscaled logs every change). Take
+# them at most once a minute. Prefix changes come by DHCPv6, not held back.
+uci -q get network.wan6 >/dev/null && uci set network.wan6.ra_holdoff='60' && uci commit network
 exit 0

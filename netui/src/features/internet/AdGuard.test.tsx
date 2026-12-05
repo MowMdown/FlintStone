@@ -13,7 +13,7 @@ vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRoute
 
 beforeEach(() => resetRouter());
 
-const card = async () => (await screen.findByText('AdGuard Home')).closest('section, div.rounded-xl')! as HTMLElement;
+const card = async () => (await screen.findByRole('heading', { name: 'AdGuard Home' })).closest('section, div.rounded-xl')! as HTMLElement;
 
 describe('AdGuard Home (FlintStone)', () => {
   it('shows the usual ad blocking without AdGuard Home', async () => {
@@ -60,6 +60,17 @@ describe('AdGuard Home (FlintStone)', () => {
     await openFiltering();
     await screen.findByText('Force all DNS through AdGuard Home');
     expect(screen.queryByRole('button', { name: 'Set Up AdGuard Home' })).toBeNull();
+  });
+
+  it('FlintStone: turns AdGuard Home off and on again', async () => {
+    seedAdGuard(router, { setup: { configured: true, setting_up: false, enabled: true, router_dns_port: 3053 } });
+    await openFiltering();
+    const c = await card();
+    fireEvent.click(within(c).getByRole('switch', { name: 'AdGuard Home' }));
+    await waitFor(() => expect(router.calls.some((x) => x.object === 'flintstone.adguard' && x.method === 'off')).toBe(true));
+    await waitFor(() => expect(within(c).getByText('Stopped')).toBeTruthy());
+    fireEvent.click(within(c).getByRole('switch', { name: 'AdGuard Home' }));
+    await waitFor(() => expect(router.calls.some((x) => x.object === 'flintstone.adguard' && x.method === 'on')).toBe(true));
   });
 });
 

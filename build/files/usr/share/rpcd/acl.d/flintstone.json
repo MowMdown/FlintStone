@@ -44,7 +44,9 @@
 				],
 				"flintstone.adguard": [
 					"setup",
-					"revert"
+					"revert",
+					"on",
+					"off"
 				],
 				"flintstone.ssh": [
 					"set_keys"

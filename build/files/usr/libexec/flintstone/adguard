@@ -9,7 +9,9 @@
 #                   reverse lookups, restart it. Needs it on port 53, or the
 #                   router's DNS goes back to 53.
 #   adguard revert  the router's DNS back on 53
-#   adguard status  JSON: configured, setting_up
+#   adguard off     stop AdGuard Home (and at boot); the router's DNS back on 53
+#   adguard on      AdGuard Home on 53 again, the router's DNS on 3053
+#   adguard status  JSON: configured, setting_up, enabled, router_dns_port
 #
 # dnsmasq keeps DHCP; on 3053 it no longer names itself as the DNS server, so
 # DHCP option 6 hands out the router's address (AdGuard on 53).
@@ -77,6 +79,11 @@ finish)
 	awk -v up="'[/lan/]127.0.0.1:$PORT'" -v ptr="127.0.0.1:$PORT" '
 		/^dns:/ { d = 1; print; next }
 		/^[^ ]/ { d = 0 }
+		# DNS on every address: the router hands out its IPv6 address for DNS
+		# too, and guest, VPN and Tailscale networks have their own.
+		d && /^  bind_hosts:/ { print; print "    - 0.0.0.0"; b = 1; next }
+		b && /^    - / { next }
+		{ b = 0 }
 		d && /^  upstream_dns:/ {
 			print
 			if ((getline nxt) <= 0) { print "    - " up; next }
@@ -102,11 +109,26 @@ revert)
 	rm -f "$STATE"
 	dns_to 53
 	;;
+off)
+	"$INIT" stop >/dev/null 2>&1
+	"$INIT" disable >/dev/null 2>&1
+	dns_to 53
+	say "AdGuard Home is off: the router answers DNS again"
+	;;
+on)
+	[ -f "$CONF" ] && grep -q '^users:' "$CONF" || { echo "AdGuard Home is not set up yet" >&2; exit 1; }
+	[ "$(conf_port)" = 53 ] || { echo "AdGuard Home does not answer DNS on port 53" >&2; exit 1; }
+	dns_to "$PORT"
+	"$INIT" enable >/dev/null 2>&1
+	"$INIT" restart >/dev/null 2>&1
+	say "AdGuard Home is on: it is the network's DNS again"
+	;;
 status)
-	configured=false setting_up=false
+	configured=false setting_up=false enabled=false
 	[ -f "$CONF" ] && grep -q '^users:' "$CONF" && configured=true
 	[ -f "$STATE" ] && setting_up=true
-	printf '{"configured":%s,"setting_up":%s,"router_dns_port":%s}\n' "$configured" "$setting_up" \
+	"$INIT" enabled 2>/dev/null && enabled=true
+	printf '{"configured":%s,"setting_up":%s,"enabled":%s,"router_dns_port":%s}\n' "$configured" "$setting_up" "$enabled" \
 		"$(uci -q get dhcp.@dnsmasq[0].port || echo 53)"
 	;;
 *)

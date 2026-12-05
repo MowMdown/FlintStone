@@ -211,6 +211,8 @@ return {
 		status: { call: agh_status },
 		setup: { call: () => run_cmd('/usr/libexec/flintstone/adguard setup') },
 		revert: { call: () => run_cmd('/usr/libexec/flintstone/adguard revert') },
+		on: { call: () => run_cmd('/usr/libexec/flintstone/adguard on') },
+		off: { call: () => run_cmd('/usr/libexec/flintstone/adguard off') },
 	},
 	'flintstone.mode': {
 		status: { call: status },
