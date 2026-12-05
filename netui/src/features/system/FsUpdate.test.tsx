@@ -45,6 +45,20 @@ describe('FlintStone firmware updates', () => {
     expect(within(s).getByRole('meter').getAttribute('aria-valuenow')).toBe('50');
   });
 
+  it('keeps its buttons after a failed install, and shows why it failed', async () => {
+    seedImages(router);
+    seedUpdate(router, {
+      state: 'error',
+      error: 'the download failed',
+      latest: { tag: 'flint2-25.12.6-20261206-080000', size: 31_000_000, newer: true, checked: 1 },
+    });
+    renderApp('#/settings/system');
+    const card = await firmwareCard();
+    await within(card).findByText('the download failed');
+    expect(within(card).getByRole('button', { name: 'Check for Updates' })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Install Update' })).toBeTruthy();
+  });
+
   it('maps the router state and restart to steps', () => {
     expect(updateStep('downloading', null)).toBe('download');
     expect(updateStep('verifying', null)).toBe('verify');

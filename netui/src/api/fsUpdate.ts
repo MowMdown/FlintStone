@@ -42,7 +42,13 @@ export function useUpdate() {
   const qc = useQueryClient();
   const status = useQuery({
     queryKey: updateKey,
-    queryFn: async () => check(await read<UpdateStatus & { error?: string }>('flintstone.update', 'status')) as UpdateStatus,
+    queryFn: async () => {
+      // A status carries its own `error` (the last install's, state 'error');
+      // only an answer without a state is the call itself failing.
+      const r = await read<UpdateStatus & { error?: string }>('flintstone.update', 'status');
+      if (!r || typeof r.state !== 'string') throw new Error(r?.error ?? 'no update status');
+      return r as UpdateStatus;
+    },
     refetchInterval: (q) => (updating(q.state.data?.state) ? 1_000 : false),
     retry: false,
   });
