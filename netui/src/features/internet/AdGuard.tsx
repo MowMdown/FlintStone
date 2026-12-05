@@ -151,7 +151,8 @@ function AdGuardSetup({ setup, refresh }: { setup: NonNullable<AdGuardStatus['se
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const admin = !getSession()?.readOnly;
-  const wizard = `http://${location.hostname}:3000/`;
+  // The router starts the wizard on 81 (/etc/init.d/adguardhome), leaving 3000 for its admin page.
+  const wizard = `http://${location.hostname}:81/`;
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -173,7 +174,7 @@ function AdGuardSetup({ setup, refresh }: { setup: NonNullable<AdGuardStatus['se
           </Banner>
           <ol class="list-decimal space-y-1 pl-5 text-sm">
             <li>
-              Admin Web Interface: port <strong>8080</strong> (80 is netui’s, 3000 is the setup’s own).
+              Admin Web Interface: port <strong>3000</strong> (80 is netui’s).
             </li>
             <li>
               DNS server: <strong>All interfaces</strong>, port <strong>53</strong>.

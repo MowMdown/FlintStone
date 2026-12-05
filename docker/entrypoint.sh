@@ -327,7 +327,7 @@ uci set firewall.fs_vm_admin=rule
 uci set firewall.fs_vm_admin.name='FlintStone VM: admin from WAN'
 uci set firewall.fs_vm_admin.src='wan'
 uci set firewall.fs_vm_admin.proto='tcp'
-uci set firewall.fs_vm_admin.dest_port='22 80 443 3000'
+uci set firewall.fs_vm_admin.dest_port='22 80 81 443 3000'
 uci set firewall.fs_vm_admin.target='ACCEPT'
 uci commit firewall
 VMWAN

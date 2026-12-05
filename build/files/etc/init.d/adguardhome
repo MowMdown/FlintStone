@@ -9,8 +9,12 @@ DIR=/opt/adguardhome
 
 start_service() {
 	[ -x "$DIR/AdGuardHome" ] || return 1
+	# Not set up yet: its setup wizard on port 81, leaving 3000 free to pick
+	# for the admin page (80 is netui's).
+	wizard=
+	grep -q '^users:' "$DIR/AdGuardHome.yaml" 2>/dev/null || wizard="--web-addr 0.0.0.0:81"
 	procd_open_instance
-	procd_set_param command "$DIR/AdGuardHome" --config "$DIR/AdGuardHome.yaml" --work-dir "$DIR" --logfile syslog --no-permcheck
+	procd_set_param command "$DIR/AdGuardHome" --config "$DIR/AdGuardHome.yaml" --work-dir "$DIR" --logfile syslog --no-permcheck $wizard
 	procd_set_param respawn 3600 5 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1

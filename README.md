@@ -21,7 +21,7 @@ only apply to a fresh install, never over an existing router's settings.
 
 AdGuard Home (Firewall & Security › Ad Blocking & Filtering): a build without ROUTER_PASSWORD leaves it
 for AdGuard's own setup wizard. "Set Up AdGuard Home" moves the router's DNS to
-port 3053, AdGuard's wizard takes 53 (pick 3000 for its admin page), and the
+port 3053, AdGuard's wizard (on port 81) takes 53 (pick 3000 for its admin page), and the
 router then sends local names (*.lan) and reverse lookups to itself on 3053.
 
 Packages added on the router (apk add, netui add-ons) are lost when a new

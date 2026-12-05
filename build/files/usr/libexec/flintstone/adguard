@@ -2,7 +2,7 @@
 # AdGuard Home as the network's DNS, set up with its own wizard.
 #
 #   adguard setup   move the router's DNS (dnsmasq) to port 3053 so AdGuard's
-#                   wizard (http://<router>:3000/) can take 53, then wait for
+#                   wizard (http://<router>:81/) can take 53, then wait for
 #                   the wizard: finish when it has written its config, back
 #                   to the router's DNS on 53 after 15 minutes without.
 #   adguard finish  point AdGuard at the router for local names (*.lan) and
@@ -50,7 +50,7 @@ setup)
 	dns_to "$PORT"
 	"$INIT" enable >/dev/null 2>&1
 	"$INIT" restart >/dev/null 2>&1
-	say "router DNS on $PORT; AdGuard Home's setup is at http://$(lan_ip):3000/"
+	say "router DNS on $PORT; AdGuard Home's setup is at http://$(lan_ip):81/"
 	"$0" watch </dev/null >/dev/null 2>&1 &
 	;;
 watch)

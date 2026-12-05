@@ -48,7 +48,7 @@ describe('AdGuard Home (FlintStone)', () => {
     await openFiltering();
     fireEvent.click(await screen.findByRole('button', { name: 'Set Up AdGuard Home' }));
     const link = await screen.findByRole('link', { name: /Open AdGuard Home’s Setup/ });
-    expect(link.getAttribute('href')).toMatch(/:3000\/$/);
+    expect(link.getAttribute('href')).toMatch(/:81\/$/);
     expect(screen.getByText(/moved to port 3053/)).toBeTruthy();
     expect(router.calls.some((c) => c.object === 'flintstone.adguard' && c.method === 'setup')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
