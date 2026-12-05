@@ -6,6 +6,8 @@ import { networkLabel, type Subnet } from '../../model/network';
 import { Button, Card, Dot, Empty } from '../../components/ui';
 import { PLAN } from './shared';
 import { AdBlockingCard } from './AdBlocking';
+import { useAdGuard } from '../../api/adguard';
+import { AdGuardCard } from '../internet/AdGuard';
 
 const LEVELS: { value: FilterLevel; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -25,11 +27,13 @@ export function ContentFilterTab({
   subnets: Subnet[];
 }) {
   const apply = useApply();
+  const agh = useAdGuard();
   const filters = useMemo(() => normalizeFilters(networks, dhcp, fw), [networks, dhcp, fw]);
 
   return (
     <div class="space-y-4">
-      <AdBlockingCard filtered={filters.some((f) => f.level !== 'none')} />
+      {/* FlintStone: AdGuard Home, when the router has it, in place of adblock. */}
+      {agh.data?.installed ? <AdGuardCard firewall={fw} /> : <AdBlockingCard filtered={filters.some((f) => f.level !== 'none')} />}
       <Card title="Content Filtering" flush>
         <div class="space-y-2 px-4 pt-3 pb-1 text-xs text-muted">
           <p>
