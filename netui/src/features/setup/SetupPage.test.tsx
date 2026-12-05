@@ -19,6 +19,25 @@ beforeEach(() => {
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
 describe('first-run setup', () => {
+  it('FlintStone: needs a password while the router has none', async () => {
+    renderApp('#/setup');
+    const main = document.body;
+    await screen.findByLabelText('WiFi name');
+    type(main, 'WiFi name', 'Home');
+    type(main, 'WiFi password', 'correct horse');
+    await waitFor(() =>
+      expect(within(main).getByLabelText('Country').querySelectorAll('option').length).toBeGreaterThan(5),
+    );
+    pick(main, 'Country', 'US');
+    next();
+    await screen.findByLabelText('Connection type');
+    next();
+    pick(main, 'Time zone', 'Europe/Amsterdam');
+    next();
+    await screen.findByText(/replaces the first sign-in \(netui \/ netui\)/);
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('is offered on the dashboard of a fresh router', async () => {
     renderApp('#/');
     expect((await screen.findByText(/not set up yet/)).textContent).toMatch(/WiFi is off/);
@@ -57,6 +76,12 @@ describe('first-run setup', () => {
     await waitFor(() =>
       expect(router.calls.filter((c) => c.method === 'root_password')).toEqual([
         { object: 'netui.users', method: 'root_password', args: { password: 'router pass 1' } },
+      ]),
+    );
+    // FlintStone: the first sign-in (netui/netui) gets the same password.
+    await waitFor(() =>
+      expect(router.calls.filter((c) => c.method === 'password')).toEqual([
+        { object: 'netui.users', method: 'password', args: { username: 'netui', password: 'router pass 1' } },
       ]),
     );
     expect(await screen.findByText(/Your WiFi “Home” is ready/)).toBeTruthy();

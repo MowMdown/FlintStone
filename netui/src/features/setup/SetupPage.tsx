@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Link } from 'wouter-preact';
 import { useCountryList, useInterfaces, useTimezones, useUci } from '../../api/queries';
 import { useApply } from '../../api/useApply';
-import { setRootPassword, useRootPassword } from '../../api/users';
+import { setPassword, setRootPassword, useRootPassword } from '../../api/users';
+import { getSession } from '../../api/ubus';
 import { deepEqual } from '../../lib/useDraft';
 import { normalizeWan, validateWan, wanDraft, wanOps, type WanDraft } from '../../model/internet';
 import { countryOptions } from '../../model/radio';
@@ -147,8 +148,9 @@ export function SetupPage() {
   const wanErr = wan ? validateWan(wanD, wan) : {};
   const timeErr = validateSystem({ ...sys, ...time }, zones);
   const pwRequired = rootSet.data === false;
-  // Recommended, not required: some people only use ssh keys.
-  const pwErr = !pw.a && !pw.b ? undefined : validateRootPassword(pw.a, pw.b);
+  // FlintStone: required while root has none; the build's first sign-in
+  // (netui/netui) is replaced by it too.
+  const pwErr = !pw.a && !pw.b ? (pwRequired ? 'Choose a password.' : undefined) : validateRootPassword(pw.a, pw.b);
   const stepErrors = [
     wifiErr,
     wanErr,
@@ -173,7 +175,10 @@ export function SetupPage() {
       disruptive: wanChanged,
       onConfirmed: () => {
         if (!pw.a) return setDone(result);
-        void setRootPassword(pw.a).then(
+        const me = getSession()?.username;
+        void setRootPassword(pw.a)
+          .then(() => (me && me !== 'root' ? setPassword(me, pw.a) : undefined))
+          .then(
           () => setDone(result),
           (e: unknown) => setDone({ ...result, pwError: e instanceof Error ? e.message : String(e) }),
         );
@@ -354,7 +359,7 @@ export function SetupPage() {
           <div class="space-y-3">
             <p class="text-muted">
               {pwRequired
-                ? 'The router has no password yet: anyone on your network could sign in to it with ssh. Setting one is strongly recommended; netui keeps its own sign-in.'
+                ? 'Choose the router’s password: it replaces the first sign-in (netui / netui) and protects ssh.'
                 : 'The router already has a password. Fill this in only to change it.'}
             </p>
             <Text label="Router password" type="password" value={pw.a} onInput={(a) => setPw({ ...pw, a })} />

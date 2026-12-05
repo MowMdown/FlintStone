@@ -70,6 +70,7 @@ done). Until then anyone in range can set the router up: do it soon after
 flashing.
 
 With `ROUTER_PASSWORD` set at build time, sign in to netui as `netui` with it.
+Without it, the first sign-in is `netui` / `netui`; the setup wizard replaces it.
 Otherwise:
 
     ssh root@192.168.1.1

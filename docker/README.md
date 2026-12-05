@@ -24,7 +24,7 @@ All settings are optional; `--help` lists them:
 | Setting | Default | |
 |---|---|---|
 | `OPENWRT` | `latest` | OpenWrt release, e.g. `25.12.5` (25.12 or later) |
-| `ROUTER_PASSWORD` | none | root and netui password; without it, set them over ssh (`passwd`, `netui-passwd`) |
+| `ROUTER_PASSWORD` | none | root and netui password; without it, netui's first sign-in is netui / netui until the setup wizard sets one |
 | `NETUI_USER` | `netui` | netui login name |
 | `HOSTNAME_SET` | `FlintStone` | router name |
 | `LAN_IP` | `192.168.1.1/24` | router address and network size, e.g. `10.42.0.1/16` |

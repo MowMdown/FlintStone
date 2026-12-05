@@ -26,7 +26,7 @@ services:
 
       # --- Logins ------------------------------------------------------------
       # Root (SSH, LuCI) and netui password; also AdGuard Home's (user admin).
-      # Empty: no password baked in; set it over SSH and finish AdGuard at :3000.
+      # Empty: first sign-in is netui / netui; the setup wizard replaces it.
       ROUTER_PASSWORD: "${ROUTER_PASSWORD:-}"
       NETUI_USER: "netui"
 

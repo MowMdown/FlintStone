@@ -7,7 +7,7 @@
 #                    also reachable from the WAN side (ssh, http, https)
 #   PROFILE          device profile (default: glinet_gl-mt6000 for flint2,
 #                    generic for vm)
-#   ROUTER_PASSWORD  root and netui password (optional; else set them over ssh)
+#   ROUTER_PASSWORD  root and netui password (optional; else netui signs in as netui/netui until setup)
 #   NETUI_USER       netui login name (default netui)
 #   HOSTNAME_SET     router name (default FlintStone)
 #   LAN_IP           router address and network size, e.g. 10.42.0.1/16
@@ -253,14 +253,23 @@ if [ -n "\$radio" ]; then
 fi
 SETUP
 	fi
+	user="${NETUI_USER:-netui}"
+	[[ "$user" =~ ^[a-z0-9_]+$ ]] && [ "$user" != root ] || die "NETUI_USER must be lowercase letters, digits or _ (not root)"
 	if [ -n "${ROUTER_PASSWORD:-}" ]; then
 		[ "${#ROUTER_PASSWORD}" -ge 8 ] || die "ROUTER_PASSWORD must be at least 8 characters"
-		user="${NETUI_USER:-netui}"
-		[[ "$user" =~ ^[a-z0-9_]+$ ]] && [ "$user" != root ] || die "NETUI_USER must be lowercase letters, digits or _ (not root)"
 		hash="$(printf '%s' "$ROUTER_PASSWORD" | openssl passwd -5 -stdin)"
+		root_line="sed -i 's|^root:[^:]*:|root:$hash:|' /etc/shadow"
+	else
+		# No password in the build: netui's first sign-in is the user name as
+		# password (netui/netui); the setup wizard replaces it. Root stays
+		# without a password until then, as on stock OpenWrt.
+		hash="$(printf '%s' "$user" | openssl passwd -5 -stdin)"
+		root_line=":"
+	fi
+	{
 		cat <<PASS
 # Passwords: only their SHA-256-crypt hash is in the image.
-sed -i 's|^root:[^:]*:|root:$hash:|' /etc/shadow
+$root_line
 uci -q batch <<'UCI'
 set rpcd.$user=login
 set rpcd.$user.username='$user'
@@ -270,7 +279,7 @@ add_list rpcd.$user.write='netui'
 commit rpcd
 UCI
 PASS
-	fi
+	}
 } >"$settings"
 # AdGuard Home on port 53 as the network's DNS; dnsmasq moves to 3053 and keeps
 # DHCP and local names (*.lan, reverse lookups), which AdGuard asks it for.
