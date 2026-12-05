@@ -3,12 +3,12 @@
 // stores the running image for rollback (System › OS images).
 
 import { useEffect, useState } from 'preact/hooks';
-import { useUpdate } from '../../api/fsUpdate';
+import { updating, useUpdate } from '../../api/fsUpdate';
 import { getSession } from '../../api/ubus';
 import { Modal } from '../../components/overlay';
 import { Banner, Button, Detail } from '../../components/ui';
-import { BusyOverlay } from './BusyOverlay';
-import { rebootDeps, waitForRestart } from './reboot';
+import { rebootDeps, waitForRestart, type RebootPhase } from './reboot';
+import { UpdateScreen, updateStep } from './UpdateScreen';
 
 /** Download, flash and first boot. */
 const UPDATE_WAIT_MS = 10 * 60_000;
@@ -27,14 +27,21 @@ export function FlintStoneFirmware({ release }: { release: string }) {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [flashing, setFlashing] = useState<null | 'waiting' | 'timeout'>(null);
+  const [phase, setPhase] = useState<RebootPhase | null>(null);
+  // What the screen last showed, so it holds once the router stops answering.
+  const [shown, setShown] = useState<{ size?: number; tag?: string | null }>({});
   const u = status.data;
   const admin = !getSession()?.readOnly;
+
+  useEffect(() => {
+    if (updating(u?.state)) setShown({ size: u?.latest?.size, tag: u?.latest?.tag });
+  }, [u?.state, u?.latest?.size, u?.latest?.tag]);
 
   // Once the image is checked and flashing starts, wait for the router to come back.
   useEffect(() => {
     if (u?.state !== 'installing' || flashing) return;
     setFlashing('waiting');
-    void waitForRestart(rebootDeps, () => {}, UPDATE_WAIT_MS).then((r) => {
+    void waitForRestart(rebootDeps, setPhase, UPDATE_WAIT_MS).then((r) => {
       if (r === 'timeout') setFlashing('timeout');
       else location.reload();
     });
@@ -134,12 +141,14 @@ export function FlintStoneFirmware({ release }: { release: string }) {
           </div>
         </Modal>
       )}
-      {flashing && (
-        <BusyOverlay label="Updating" title="Installing the update…" timedOut={flashing === 'timeout'}>
-          {flashing === 'timeout'
-            ? 'The router has not come back yet. Give it another minute, then reload this page.'
-            : 'The router is installing the new build and restarting. This page reconnects when it is back.'}
-        </BusyOverlay>
+      {(flashing || updating(u?.state)) && (
+        <UpdateScreen
+          step={updateStep(flashing ? 'installing' : u?.state, phase)}
+          downloaded={u?.downloaded}
+          size={shown.size ?? u?.latest?.size}
+          build={buildTime(shown.tag ?? u?.latest?.tag)}
+          timedOut={flashing === 'timeout'}
+        />
       )}
     </div>
   );

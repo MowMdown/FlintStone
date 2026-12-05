@@ -8,6 +8,7 @@
 #                    sysupgrade, keeping settings (the upgrade hook stores the
 #                    image for rollback). Run detached: the router restarts.
 #   update status    JSON: this build, the last check, what install is doing
+#                    (downloading, verifying, installing) and bytes downloaded
 
 BUILD=${FLINTSTONE_BUILD:-/etc/flintstone_build}
 T=${FLINTSTONE_TMP:-/tmp}/flintstone-update
@@ -74,11 +75,13 @@ install() {
 	check >/dev/null || exit 1
 	[ "$(jsonfilter -i "$T/latest.json" -e '@.newer')" = true ] || fail "no newer build to install"
 	img=$(jsonfilter -i "$T/latest.json" -e '@.image')
+	rm -f "$T/image"
 	state downloading
 	curl -fsSL --max-time 1800 -o "$T/image" "$(jsonfilter -i "$T/latest.json" -e '@.image_url')" ||
 		fail "the download failed"
 	curl -fsSL --max-time 60 -o "$T/sha256sums" "$(jsonfilter -i "$T/latest.json" -e '@.sums_url')" ||
 		fail "the checksum download failed"
+	state verifying
 	want=$(awk -v f="$img" '$2 == f || $2 == "*" f {print $1}' "$T/sha256sums")
 	got=$(sha256sum "$T/image" | cut -d' ' -f1)
 	[ -n "$want" ] && [ "$want" = "$got" ] || { rm -f "$T/image"; fail "the image's checksum does not match: not installed"; }
@@ -94,8 +97,11 @@ status() {
 	case "$s" in error:*) err="\"${s#error:}\"" s=error ;; esac
 	[ -d "$T/lock" ] || [ "$s" = error ] || s=idle
 	latest=$(cat "$T/latest.json" 2>/dev/null)
-	printf '{"tag":"%s","target":"%s","repo":"%s","latest":%s,"state":"%s","error":%s}\n' \
-		"$(clean "$TAG")" "$(clean "$TARGET")" "$(clean "$REPO")" "${latest:-null}" "${s:-idle}" "$err"
+	# Bytes downloaded so far, for the progress bar (the size is in latest).
+	got=0
+	[ "$s" = downloading ] && [ -f "$T/image" ] && got=$(ls -l "$T/image" | awk '{print $5}')
+	printf '{"tag":"%s","target":"%s","repo":"%s","latest":%s,"state":"%s","error":%s,"downloaded":%s}\n' \
+		"$(clean "$TAG")" "$(clean "$TARGET")" "$(clean "$REPO")" "${latest:-null}" "${s:-idle}" "$err" "${got:-0}"
 }
 
 case "$1" in

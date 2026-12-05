@@ -5,6 +5,7 @@ import { renderApp } from '../../../test/renderApp';
 import { seedImages } from '../../../test/fakeReads/images';
 import { seedUpdate } from '../../../test/fakeReads/fsUpdate';
 import { buildTime } from './FsUpdate';
+import { updateStep } from './UpdateScreen';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -26,6 +27,31 @@ describe('FlintStone firmware updates', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install and Restart' }));
     await waitFor(() => expect(updateCalls('install')).toHaveLength(1));
+    // The update screen takes over, with the download's progress.
+    const screenEl = await screen.findByRole('alertdialog', { name: 'Updating' });
+    expect(within(screenEl).getByText('Download').closest('li')!.getAttribute('aria-current')).toBe('step');
+  });
+
+  it('shows the download progress, then the check, on the update screen', async () => {
+    seedImages(router);
+    seedUpdate(router, {
+      state: 'downloading',
+      downloaded: 15_500_000,
+      latest: { tag: 'flint2-25.12.6-20261206-080000', size: 31_000_000, newer: true, checked: 1 },
+    });
+    renderApp('#/settings/system');
+    const s = await screen.findByRole('alertdialog', { name: 'Updating' });
+    expect(within(s).getByText('16 MB of 31 MB')).toBeTruthy();
+    expect(within(s).getByRole('meter').getAttribute('aria-valuenow')).toBe('50');
+  });
+
+  it('maps the router state and restart to steps', () => {
+    expect(updateStep('downloading', null)).toBe('download');
+    expect(updateStep('verifying', null)).toBe('verify');
+    expect(updateStep('installing', null)).toBe('install');
+    expect(updateStep('installing', 'stopping')).toBe('install');
+    expect(updateStep('installing', 'starting')).toBe('restart');
+    expect(updateStep('installing', 'checking')).toBe('restart');
   });
 
   it('says when this is the newest build', async () => {

@@ -22,9 +22,14 @@ export interface UpdateStatus {
   /** owner/repo checked for updates; empty when the build has none. */
   repo: string;
   latest: LatestBuild | null;
-  state: 'idle' | 'downloading' | 'installing' | 'error';
+  state: 'idle' | 'downloading' | 'verifying' | 'installing' | 'error';
   error: string | null;
+  /** Bytes of the image downloaded so far (while downloading); latest.size is the whole. */
+  downloaded?: number;
 }
+
+/** The router is working on an update: show the update screen. */
+export const updating = (s: UpdateStatus['state'] | undefined) => s === 'downloading' || s === 'verifying' || s === 'installing';
 
 export const updateKey = ['flintstone.update', 'status'] as const;
 
@@ -38,7 +43,7 @@ export function useUpdate() {
   const status = useQuery({
     queryKey: updateKey,
     queryFn: async () => check(await read<UpdateStatus & { error?: string }>('flintstone.update', 'status')) as UpdateStatus,
-    refetchInterval: (q) => (q.state.data?.state === 'downloading' ? 2_000 : false),
+    refetchInterval: (q) => (updating(q.state.data?.state) ? 1_000 : false),
     retry: false,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: updateKey });
