@@ -6,6 +6,7 @@
 // Response shape: test/fixtures/github/releases.latest.json (recorded).
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useImages } from './images';
 
 export const NETUI_VERSION = __NETUI_VERSION__;
 export const RELEASES_PAGE = 'https://github.com/msjonker/netui/releases';
@@ -108,8 +109,13 @@ const KEY = ['netui-update'];
 /** The update check, shared by the header, the rail and System > About. */
 export function useNetuiUpdate() {
   const qc = useQueryClient();
+  // FlintStone: netui comes with the firmware (System › Firmware), so its own
+  // release check stays off; it would offer updates that cannot be installed.
+  const images = useImages().status;
+  const flintstone = !!images.data?.running.flintstone;
   const q = useQuery({
     queryKey: KEY,
+    enabled: !images.isPending && !flintstone,
     queryFn: () => checkForUpdate(),
     staleTime: DAY_MS,
     gcTime: Infinity,
@@ -118,9 +124,10 @@ export function useNetuiUpdate() {
   });
   const latest = q.data?.latest;
   return {
+    flintstone,
     check: q.data,
     /** The newer release, if there is one. */
-    available: latest && isNewer(latest.version, NETUI_VERSION) ? latest : undefined,
+    available: !flintstone && latest && isNewer(latest.version, NETUI_VERSION) ? latest : undefined,
     checkNow: async () => qc.setQueryData(KEY, await checkForUpdate(true)),
     setAuto: async (on: boolean) => {
       if (on) localStorage.removeItem(AUTO_KEY);

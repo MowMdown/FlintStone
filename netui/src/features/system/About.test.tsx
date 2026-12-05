@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
-import { resetRouter } from '../../../test/fakeRouter';
+import { resetRouter, router } from '../../../test/fakeRouter';
+import { seedImages } from '../../../test/fakeReads/images';
 import { renderApp } from '../../../test/renderApp';
 import release from '../../../test/fixtures/github/releases.latest.json';
 import { updateCommands } from './About';
@@ -29,6 +30,18 @@ beforeEach(() => {
 });
 
 describe('About netui', () => {
+  it('FlintStone: no netui release check; netui updates with the firmware', async () => {
+    latestIs('v99.0.0');
+    seedImages(router);
+    renderApp('#/settings/system');
+    const card = await about();
+    await within(card).findByText(/FlintStone edition/);
+    expect(within(card).getByText('With the firmware (System › Firmware)')).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Check Now' })).toBeNull();
+    expect(screen.queryByText(/99\.0\.0 available/)).toBeNull();
+    expect(github).not.toHaveBeenCalled();
+  });
+
   it('shows the build version and links to the project', async () => {
     latestIs(`v${__NETUI_VERSION__}`);
     renderApp('#/settings/system');
