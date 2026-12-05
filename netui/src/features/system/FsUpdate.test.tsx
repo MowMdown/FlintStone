@@ -4,6 +4,7 @@ import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
 import { seedImages } from '../../../test/fakeReads/images';
 import { seedUpdate } from '../../../test/fakeReads/fsUpdate';
+import { seedAdGuard } from '../../../test/fakeReads/adguard';
 import { buildTime } from './FsUpdate';
 import { updateStep } from './UpdateScreen';
 
@@ -95,6 +96,21 @@ describe('FlintStone firmware updates', () => {
     const list = await screen.findByRole('list', { name: 'Add-ons' });
     expect(within(list).queryByText('Firmware updates')).toBeNull();
     expect(within(list).queryByText('Smart Queues')).toBeNull();
+    // Without AdGuard Home, ad blocking and DNS over HTTPS stay on offer.
+    expect(within(list).getByText('Ad blocking')).toBeTruthy();
+    expect(within(list).getByText('DNS over HTTPS')).toBeTruthy();
+  });
+
+  it('does not offer ad blocking or DNS over HTTPS next to AdGuard Home', async () => {
+    seedImages(router);
+    seedUpdate(router);
+    seedAdGuard(router);
+    renderApp('#/settings/system');
+    await screen.findByText('github.com/me/FlintStone');
+    const list = await screen.findByRole('list', { name: 'Add-ons' });
+    await waitFor(() => expect(within(list).queryByText('Ad blocking')).toBeNull());
+    expect(within(list).queryByText('DNS over HTTPS')).toBeNull();
+    expect(within(list).getByText('UPnP')).toBeTruthy();
   });
 
   it('reads the build time from the tag', () => {
