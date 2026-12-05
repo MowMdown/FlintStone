@@ -18,6 +18,7 @@ export type UciPackage =
   | 'system'
   | 'sqm'
   | 'qosify'
+  | 'dropbear'
   | 'upnpd'
   | 'ddns'
   | 'wifi_schedule'

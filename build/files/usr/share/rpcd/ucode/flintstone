@@ -2,7 +2,7 @@
 // FlintStone operating mode for netui: router or access point (behind another
 // router). The switch itself is /usr/libexec/flintstone/mode.
 
-import { readfile, access, popen } from 'fs';
+import { readfile, writefile, access, popen, chmod, rename } from 'fs';
 import { cursor } from 'uci';
 
 const SAVED = '/etc/flintstone/router';
@@ -149,7 +149,42 @@ function update_json(arg) {
 	return code == 0 && j ? j : { error: out || `failed (${code})` };
 }
 
+// SSH keys for dropbear (root): one public key per line. Only the key lines
+// netui understands are kept; anything else in the file is left as it is.
+const KEYS = '/etc/dropbear/authorized_keys';
+const KEY_RE = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+\/]+=*( [^\n]*)?$/;
+
+function ssh_keys() {
+	return filter(map(split(readfile(KEYS) ?? '', '\n'), trim), (l) => length(l));
+}
+
+function ssh_set_keys(keys) {
+	if (type(keys) != 'array' || length(keys) > 64)
+		return { error: 'keys must be a list' };
+	const clean = [];
+	for (let k in keys) {
+		k = trim(`${k}`);
+		if (!match(k, KEY_RE) || length(k) > 16384)
+			return { error: `not an SSH public key: ${substr(k, 0, 40)}` };
+		push(clean, k);
+	}
+	const tmp = `${KEYS}.new`;
+	if (!writefile(tmp, length(clean) ? join('\n', clean) + '\n' : ''))
+		return { error: 'could not save the keys' };
+	chmod(tmp, 0600);
+	if (!rename(tmp, KEYS))
+		return { error: 'could not save the keys' };
+	return { result: true };
+}
+
 return {
+	'flintstone.ssh': {
+		keys: { call: () => ({ keys: ssh_keys() }) },
+		set_keys: {
+			args: { keys: [] },
+			call: (req) => ssh_set_keys(req.args.keys),
+		},
+	},
 	'flintstone.update': {
 		status: { call: () => update_json('status') },
 		check: { call: () => update_json('check') },
