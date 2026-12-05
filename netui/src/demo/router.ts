@@ -1224,6 +1224,14 @@ export class DemoRouter {
       },
       'iwinfo.scan': (a) => scan(this.bandOf(String(a.device))),
       // FlintStone's router/access point switch (build/files/usr/share/rpcd/ucode/flintstone).
+      'flintstone.images.status': () => ({
+        running: { version: '25.12.5', revision: 'r30000-demo', flintstone: 'FlintStone demo' },
+        current: { version: '25.12.5', stored: Math.floor(Date.now() / 1000) - 86_400 * 3, size: 31_000_000 },
+        previous: { version: '25.12.4', stored: Math.floor(Date.now() / 1000) - 86_400 * 40, size: 30_500_000 },
+        pending: null,
+      }),
+      'flintstone.images.confirm': () => ({ result: true }),
+      'flintstone.images.rollback': () => ({ error: 'Rolling back is not available in the demo.' }),
       'flintstone.adguard.status': () => ({ installed: true, running: true, config: '/etc/adguardhome.yaml', web_port: 3000, dns_port: 53 }),
       'flintstone.mode.status': () => ({ ...demoMode, now: Math.floor(Date.now() / 1000) }),
       'flintstone.mode.set': (a) => {

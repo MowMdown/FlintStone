@@ -1,4 +1,4 @@
-# FlintStone app layer: survives firmware upgrades, updates itself.
-/opt/adguardhome/
-/opt/tailscale/
+# FlintStone app settings (also in settings backups). The programs and their
+# data are kept over upgrades by /lib/upgrade/flintstone.sh.
+/opt/adguardhome/AdGuardHome.yaml
 /etc/tailscale/

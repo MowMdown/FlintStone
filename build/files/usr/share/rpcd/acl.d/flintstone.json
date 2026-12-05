@@ -1,11 +1,47 @@
 {
 	"netui": {
-		"description": "FlintStone: operating mode (router or access point), AdGuard Home status",
-		"read": { "ubus": { "flintstone.mode": [ "status" ], "flintstone.adguard": [ "status" ] } },
-		"write": { "ubus": { "flintstone.mode": [ "set", "confirm" ] } }
+		"description": "FlintStone: operating mode, AdGuard Home status, OS images and rollback",
+		"read": {
+			"ubus": {
+				"flintstone.mode": [
+					"status"
+				],
+				"flintstone.adguard": [
+					"status"
+				],
+				"flintstone.images": [
+					"status"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"flintstone.mode": [
+					"set",
+					"confirm"
+				],
+				"flintstone.images": [
+					"confirm",
+					"rollback",
+					"store"
+				]
+			}
+		}
 	},
 	"netui-viewer": {
-		"description": "FlintStone: operating mode and AdGuard Home status, read only",
-		"read": { "ubus": { "flintstone.mode": [ "status" ], "flintstone.adguard": [ "status" ] } }
+		"description": "FlintStone: read only",
+		"read": {
+			"ubus": {
+				"flintstone.mode": [
+					"status"
+				],
+				"flintstone.adguard": [
+					"status"
+				],
+				"flintstone.images": [
+					"status"
+				]
+			}
+		}
 	}
 }

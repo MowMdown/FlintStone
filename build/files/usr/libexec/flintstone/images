@@ -1,0 +1,81 @@
+#!/bin/sh
+# FlintStone OS images: the installed one and the one before, for rollback.
+#
+#   images rotate IMAGE  (sysupgrade hook) IMAGE becomes current, current
+#                        becomes previous. Unless this is a rollback, the new
+#                        version must be confirmed after it boots.
+#   images boot          at boot: start the confirm countdown if one is due
+#   images confirm       keep the new version
+#   images rollback      install the previous image, settings kept
+#   images store FILE    keep FILE as the current image (when none is stored
+#                        yet, e.g. after the first install): enables rollback
+#                        after the next upgrade
+#
+# /opt/flintstone/images/{current,previous}.bin plus .json (OpenWrt version
+# from the image's metadata, when it was stored). Kept over upgrades.
+
+D=${FLINTSTONE_IMAGES:-/opt/flintstone/images}
+PENDING=$D/confirm          # an upgrade waits for Keep (kept over the upgrade)
+ROLLBACK=${FLINTSTONE_TMP:-/tmp}/flintstone-rollback  # this upgrade is a rollback: no countdown
+DEADLINE=${FLINTSTONE_TMP:-/tmp}/flintstone-confirm.deadline  # uptime seconds
+TIMEOUT=900
+
+uptime_s() { cut -d. -f1 /proc/uptime; }
+
+meta() { # image -> json line
+	v="$(fwtool -q -i /dev/stdout "$1" 2>/dev/null | jsonfilter -e '@.version.version' 2>/dev/null)"
+	r="$(fwtool -q -i /dev/stdout "$1" 2>/dev/null | jsonfilter -e '@.version.revision' 2>/dev/null)"
+	printf '{"version":"%s","revision":"%s","stored":%s,"size":%s}\n' \
+		"${v:-unknown}" "${r:-}" "$(date +%s)" "$(wc -c <"$1" | tr -d " ")"
+}
+
+rotate() {
+	mkdir -p "$D"
+	if [ -f "$D/current.bin" ]; then
+		mv -f "$D/current.bin" "$D/previous.bin"
+		mv -f "$D/current.json" "$D/previous.json" 2>/dev/null
+	fi
+	cp -f "$1" "$D/current.bin.new" && mv -f "$D/current.bin.new" "$D/current.bin" || return 1
+	meta "$D/current.bin" >"$D/current.json"
+	if [ -f "$ROLLBACK" ] || [ ! -f "$D/previous.bin" ]; then
+		rm -f "$PENDING"
+	else
+		: >"$PENDING"
+	fi
+}
+
+countdown() {
+	echo $(( $(uptime_s) + TIMEOUT )) >"$DEADLINE"
+	(
+		while [ -f "$PENDING" ]; do
+			if [ "$(uptime_s)" -ge "$(cat "$DEADLINE")" ]; then
+				logger -t flintstone "new version not confirmed: rolling back"
+				"$0" rollback
+				break
+			fi
+			sleep 10
+		done
+		rm -f "$DEADLINE"
+	) </dev/null >/dev/null 2>&1 &
+}
+
+case "$1" in
+	rotate) rotate "$2" ;;
+	boot) [ -f "$PENDING" ] && [ -f "$D/previous.bin" ] && countdown ;;
+	confirm) rm -f "$PENDING" "$DEADLINE" ;;
+	rollback)
+		[ -f "$D/previous.bin" ] || { echo "No previous image stored." >&2; exit 1; }
+		: >"$ROLLBACK"
+		rm -f "$PENDING"
+		# sysupgrade copies the image to /tmp first, so rotating cannot clobber it.
+		(sleep 2; sysupgrade "$D/previous.bin") </dev/null >/dev/null 2>&1 &
+		;;
+	store)
+		[ -f "$2" ] || { echo "No image at $2." >&2; exit 1; }
+		/usr/libexec/validate_firmware_image "$2" | jsonfilter -e '@.valid' | grep -qx true ||
+			{ echo "This is not a firmware image for this router." >&2; exit 1; }
+		mkdir -p "$D"
+		mv -f "$2" "$D/current.bin" && meta "$D/current.bin" >"$D/current.json"
+		;;
+	*) echo "usage: images rotate IMAGE|boot|confirm|rollback|store FILE" >&2; exit 2 ;;
+esac

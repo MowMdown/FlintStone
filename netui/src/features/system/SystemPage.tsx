@@ -31,6 +31,7 @@ import { RootPasswordCard } from './RootPassword';
 import { HttpsCard } from './Https';
 import { AboutCard } from './About';
 import { ModeCard } from './Mode';
+import { ImagesCard } from './Images';
 
 // Loaded on demand: few people install firmware by hand.
 const FirmwareUpload = lazy(() => import('./FirmwareUpload').then((m) => ({ default: m.FirmwareUpload })));
@@ -357,6 +358,7 @@ export function SystemPage() {
           <AboutCard />
           <DeviceCard />
           <FirmwareCard />
+          <ImagesCard />
           <AddonsCard />
         </div>
       </div>

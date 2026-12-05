@@ -98,6 +98,7 @@ tar -xzf /tmp/ts.tgz -C "$files/opt/tailscale" --strip-components=1 --wildcards 
 chmod 755 "$files/opt/tailscale/tailscale" "$files/opt/tailscale/tailscaled"
 
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+echo "FlintStone ${FLINTSTONE_VERSION} (OpenWrt $OPENWRT, built $(date -u +%F))" >"$files/etc/flintstone_release"
 settings="$files/etc/uci-defaults/91-flintstone-settings"
 {
 	echo '#!/bin/sh'

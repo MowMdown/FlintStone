@@ -23,14 +23,16 @@ function status() {
 	return { mode: ap ? 'ap' : 'router', pending: ap && deadline ? deadline : null, now: time(), router_ip };
 }
 
-function run(arg) {
-	const p = popen(`${MODE} ${arg} 2>&1`);
+function run_cmd(cmd) {
+	const p = popen(`${cmd} 2>&1`);
 	if (!p)
 		return { error: 'cannot run the mode script' };
 	const out = trim(p.read('all') ?? '');
 	const code = p.close();
 	return code == 0 ? { result: true } : { error: out || `failed (${code})` };
 }
+
+const run = (arg) => run_cmd(`${MODE} ${arg}`);
 
 // AdGuard Home: installed, running, and the ports in its config (the package's
 // paths and older/newer key names alike). Forcing DNS needs it on port 53.
@@ -70,7 +72,45 @@ function agh_status() {
 	return { installed: true, running, ...agh_ports() };
 }
 
+// OS images for rollback (/usr/libexec/flintstone/images).
+const IMAGES = '/opt/flintstone/images';
+const IMAGES_CMD = '/usr/libexec/flintstone/images';
+
+function image_info(name) {
+	if (!access(`${IMAGES}/${name}.bin`))
+		return null;
+	return json(readfile(`${IMAGES}/${name}.json`) ?? '{}') ?? {};
+}
+
+function images_status() {
+	const release = {};
+	for (let line in split(readfile('/etc/openwrt_release') ?? '', '\n')) {
+		const m = match(line, /^DISTRIB_(RELEASE|REVISION)='([^']*)'/);
+		if (m) release[lc(m[1])] = m[2];
+	}
+	const fs_release = trim(readfile('/etc/flintstone_release') ?? '') || null;
+	let pending = null;
+	if (access(`${IMAGES}/confirm`)) {
+		const deadline = +trim(readfile('/tmp/flintstone-confirm.deadline') ?? '') || 0;
+		const up = +split(readfile('/proc/uptime') ?? '0', '.')[0];
+		pending = { seconds_left: deadline ? (deadline > up ? deadline - up : 0) : null };
+	}
+	return {
+		running: { version: release.release, revision: release.revision, flintstone: fs_release },
+		current: image_info('current'),
+		previous: image_info('previous'),
+		pending,
+	};
+}
+
 return {
+	'flintstone.images': {
+		status: { call: images_status },
+		confirm: { call: () => run_cmd(`${IMAGES_CMD} confirm`) },
+		rollback: { call: () => run_cmd(`${IMAGES_CMD} rollback`) },
+		// netui's firmware upload writes /tmp/firmware.bin (cgi-io).
+		store: { call: () => run_cmd(`${IMAGES_CMD} store /tmp/firmware.bin`) },
+	},
 	'flintstone.adguard': {
 		status: { call: agh_status },
 	},

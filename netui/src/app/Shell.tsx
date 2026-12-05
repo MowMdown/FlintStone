@@ -24,6 +24,7 @@ import { Notifications } from './Notifications';
 import { Search } from './Search';
 import { InsecureBanner } from './InsecureBanner';
 import { ModeBanner } from '../features/system/Mode';
+import { UpgradeBanner } from '../features/system/Images';
 
 const NAV = [
   { href: '/', label: 'Dashboard', icon: IconDashboard, match: (p: string) => p === '/' },
@@ -210,6 +211,7 @@ export function Shell({
         )}
         <InsecureBanner />
         <ModeBanner />
+        <UpgradeBanner />
         {banner}
         <main class="min-h-0 flex-1 overflow-y-auto pb-14 md:pb-0">{children}</main>
       </div>

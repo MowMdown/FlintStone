@@ -14,6 +14,10 @@ or load balancing.
 ## Layers
 
 - **OS image:** read-only OpenWrt + netui, replaced as a whole on upgrade.
+  Every upgrade (netui, LuCI or `sysupgrade`) keeps the image it replaces in
+  `/opt/flintstone/images`: **System › OS images › Roll back** installs it
+  again with your settings. After an upgrade, click **Keep** within 15
+  minutes or it rolls back by itself.
 - **Apps:** AdGuard Home (`/opt/adguardhome`) and Tailscale (`/opt/tailscale`)
   from their own releases. They update themselves (AdGuard's Update button,
   `tailscale update` / auto-update) and are kept across firmware upgrades.
