@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
-import { seedAdGuard } from '../../../test/fakeReads/adguard';
+import { seedAdGuard, seedAdGuardLogin } from '../../../test/fakeReads/adguard';
 
 async function openFiltering() {
   renderApp('#/settings/security');
@@ -71,6 +71,23 @@ describe('AdGuard Home (FlintStone)', () => {
     await waitFor(() => expect(within(c).getByText('Stopped')).toBeTruthy());
     fireEvent.click(within(c).getByRole('switch', { name: 'AdGuard Home' }));
     await waitFor(() => expect(router.calls.some((x) => x.object === 'flintstone.adguard' && x.method === 'on')).toBe(true));
+  });
+
+  it('FlintStone: shows AdGuard Home statistics after signing in once', async () => {
+    seedAdGuard(router, { setup: { configured: true, setting_up: false, enabled: true, router_dns_port: 3053 } });
+    seedAdGuardLogin(router);
+    await openFiltering();
+    const c = await card();
+    fireEvent.click(await within(c).findByRole('button', { name: 'Show Statistics' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sign in to AdGuard Home' });
+    fireEvent.input(within(dialog).getByLabelText('Password'), { target: { value: 'wrong' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign In' }));
+    await within(dialog).findByText(/did not accept/);
+    fireEvent.input(within(dialog).getByLabelText('Password'), { target: { value: 'secret pw' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign In' }));
+    await within(c).findByText('12,345');
+    expect(within(c).getByText('1,234 (10%)')).toBeTruthy();
+    expect(within(c).getByRole('list', { name: 'Most blocked' }).textContent).toMatch(/ads\.example/);
   });
 });
 

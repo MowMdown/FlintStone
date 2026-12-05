@@ -11,6 +11,7 @@ import { useDraft } from '../../lib/useDraft';
 import { IconExternal } from '../../components/icons';
 import { Banner, Button, Card, Detail, Dot, ToggleRow } from '../../components/ui';
 import { SaveRow } from './Services';
+import { AdGuardStats } from './AdGuardStats';
 import { PLAN } from './Wan';
 
 interface Draft {
@@ -141,6 +142,7 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
           onReset={reset}
           onApply={() => void apply.start(forceDnsOps(firewall, draft.on, draft.blockEncrypted), PLAN)}
         />
+        {enabled && s.running && <AdGuardStats />}
       </div>
     </Card>
   );

@@ -7,7 +7,8 @@
 					"status"
 				],
 				"flintstone.adguard": [
-					"status"
+					"status",
+					"stats"
 				],
 				"flintstone.images": [
 					"status"
@@ -46,7 +47,9 @@
 					"setup",
 					"revert",
 					"on",
-					"off"
+					"off",
+					"connect",
+					"disconnect"
 				],
 				"flintstone.ssh": [
 					"set_keys"
