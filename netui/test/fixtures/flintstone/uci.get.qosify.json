@@ -1,0 +1,11 @@
+{
+  "values": {
+    "cfg01e7d3": { ".anonymous": true, ".type": "defaults", ".name": "cfg01e7d3", ".index": 0, "defaults": ["/etc/qosify/*.conf"], "dscp_prio": "video", "dscp_icmp": "+besteffort", "dscp_default_udp": "besteffort", "prio_max_avg_pkt_len": "500" },
+    "besteffort": { ".anonymous": false, ".type": "class", ".name": "besteffort", ".index": 1, "ingress": "CS0", "egress": "CS0" },
+    "bulk": { ".anonymous": false, ".type": "class", ".name": "bulk", ".index": 2, "ingress": "LE", "egress": "LE" },
+    "video": { ".anonymous": false, ".type": "class", ".name": "video", ".index": 3, "ingress": "AF41", "egress": "AF41" },
+    "voice": { ".anonymous": false, ".type": "class", ".name": "voice", ".index": 4, "ingress": "CS6", "egress": "CS6", "bulk_trigger_pps": "100", "bulk_trigger_timeout": "5", "dscp_bulk": "CS0" },
+    "wan": { ".anonymous": false, ".type": "interface", ".name": "wan", ".index": 5, "name": "wan", "disabled": "1", "bandwidth_up": "100mbit", "bandwidth_down": "100mbit", "overhead_type": "none", "ingress": "1", "egress": "1", "mode": "diffserv4", "nat": "1", "host_isolate": "1", "autorate_ingress": "0", "multiqueue": "0" },
+    "wandev": { ".anonymous": false, ".type": "device", ".name": "wandev", ".index": 6, "disabled": "1", "name": "wan", "bandwidth": "100mbit" }
+  }
+}

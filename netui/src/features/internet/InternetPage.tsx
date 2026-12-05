@@ -10,6 +10,7 @@ import { LanUplinkCard, WanDrawer, WanStatusCard } from './Wan';
 import { SpeedTestCard } from './SpeedTest';
 import { MultiWanCard } from './MultiWan';
 import { AdGuardCard } from './AdGuard';
+import { QosCard } from './Qos';
 import { AddonCard } from '../../components/InstallAddon';
 
 const LUCI = '/cgi-bin/luci/admin';
@@ -34,6 +35,8 @@ export function InternetPage() {
   const firewall = useUci('firewall');
   // Optional packages: a read error (usually NOT_FOUND: not installed) hides the card.
   const sqm = useUci('sqm');
+  // FlintStone: qosify replaces sqm-scripts; its card takes Smart Queues' place.
+  const qosify = useUci('qosify');
   const upnpd = useUci('upnpd');
   const ddns = useUci('ddns');
   const [editing, setEditing] = useState(false);
@@ -47,7 +50,7 @@ export function InternetPage() {
   // Optional features whose package is missing: offered for install below.
   const missing = (
     [
-      [!sqm.data && !sqm.isPending, 'sqm', 'Smart Queues', 'Keep calls and games smooth while the connection is busy.'],
+      [!sqm.data && !sqm.isPending && !qosify.data && !qosify.isPending, 'sqm', 'Smart Queues', 'Keep calls and games smooth while the connection is busy.'],
       [!upnpd.data && !upnpd.isPending, 'upnp', 'UPnP', 'Let game consoles and apps open the ports they need.'],
       [!ddns.data && !ddns.isPending, 'ddns', 'Dynamic DNS', 'Give your home a name that follows its changing address.'],
     ] as const
@@ -73,7 +76,7 @@ export function InternetPage() {
           )}
           <MultiWanCard network={network.data} firewall={firewall.data} />
           <SpeedTestCard />
-          {sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} />}
+          {qosify.data ? <QosCard cfg={qosify.data} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} />}
           {firewall.data && <AdGuardCard firewall={firewall.data} />}
           {upnpd.data && <UpnpCard cfg={upnpd.data} />}
           {ddns.data && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}

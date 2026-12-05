@@ -17,6 +17,7 @@ export type UciPackage =
   | 'firewall'
   | 'system'
   | 'sqm'
+  | 'qosify'
   | 'upnpd'
   | 'ddns'
   | 'wifi_schedule'

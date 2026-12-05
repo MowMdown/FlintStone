@@ -1,6 +1,6 @@
 {
 	"netui": {
-		"description": "FlintStone: operating mode, AdGuard Home status, OS images and rollback",
+		"description": "FlintStone: operating mode, AdGuard Home status, OS images and rollback, Smart Queues & Priorities (qosify)",
 		"read": {
 			"ubus": {
 				"flintstone.mode": [
@@ -12,7 +12,10 @@
 				"flintstone.images": [
 					"status"
 				]
-			}
+			},
+			"uci": [
+				"qosify"
+			]
 		},
 		"write": {
 			"ubus": {
@@ -25,7 +28,10 @@
 					"rollback",
 					"store"
 				]
-			}
+			},
+			"uci": [
+				"qosify"
+			]
 		}
 	},
 	"netui-viewer": {

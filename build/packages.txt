@@ -32,7 +32,7 @@ umdns
 
 # netui add-ons, preinstalled
 nlbwmon
-sqm-scripts
+qosify       # Smart Queues & Priorities (CAKE + DSCP classifier); replaces sqm-scripts
 luci-app-upnp
 luci-app-ddns
 wifischedule

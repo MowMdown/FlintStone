@@ -17,6 +17,8 @@ import uhttpd from '../../test/fixtures/ubus/dl-wrx36/plain/uci.get.uhttpd.json'
 import usteer from '../../test/fixtures/ubus/bench-v2/gateway.uci.get.usteer.json';
 import adblock from '../../test/fixtures/ubus/bench-v2/gateway.uci.get.adblock-fast.json';
 import mwan3 from '../../test/fixtures/ubus/bench-v2/gateway.uci.get.mwan3.json';
+// FlintStone: qosify's stock config (package/network/config/qosify/files/qosify.conf).
+import qosify from '../../test/fixtures/flintstone/uci.get.qosify.json';
 import opennds from '../../test/fixtures/ubus/bench-v2/gateway.uci.get.opennds.json';
 
 export const BOARD = {
@@ -326,6 +328,7 @@ export function initialConfigs(): Record<string, UciConfig> {
     system: system(),
     nlbwmon: nlbwmon(),
     sqm: withSqm(),
+    qosify: fixture(qosify),
     upnpd: withUpnp(),
     ddns: withDdns(),
     wifi_schedule: fixture(wifiSchedule),

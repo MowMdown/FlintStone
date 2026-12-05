@@ -7,6 +7,11 @@ cloud or extras. The GUI is [netui](https://github.com/msjonker/netui)
 Included: mesh and access point adoption, WireGuard, Tailscale, AdGuard Home,
 SQM, UPnP, DDNS, usage stats, Wi-Fi schedule and band steering.
 
+Smart Queues & Priorities (Settings › Internet) uses qosify instead of
+sqm-scripts: the same CAKE shaping, plus small-packet traffic first and
+optional Gaming first / Video calls first (rules in
+`build/files/usr/share/flintstone/qos/`).
+
 Dual WAN (Settings › Internet › Multi-WAN): WAN2 can be a spare Ethernet port,
 another WiFi network (repeater) or a phone or hotspot over USB, for failover
 or load balancing.
