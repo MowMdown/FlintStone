@@ -77,9 +77,11 @@ install() {
 	img=$(jsonfilter -i "$T/latest.json" -e '@.image')
 	rm -f "$T/image"
 	state downloading
-	curl -fsSL --max-time 1800 -o "$T/image" "$(jsonfilter -i "$T/latest.json" -e '@.image_url')" ||
-		fail "the download failed"
-	curl -fsSL --max-time 60 -o "$T/sha256sums" "$(jsonfilter -i "$T/latest.json" -e '@.sums_url')" ||
+	# A dropped connection (a WAN switching, a restart) is tried again.
+	curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60 --max-time 1800 \
+		--retry 4 --retry-delay 5 --retry-all-errors -o "$T/image" "$(jsonfilter -i "$T/latest.json" -e '@.image_url')" ||
+		fail "the download failed (tried 5 times)"
+	curl -fsSL --max-time 60 --retry 4 --retry-delay 5 --retry-all-errors -o "$T/sha256sums" "$(jsonfilter -i "$T/latest.json" -e '@.sums_url')" ||
 		fail "the checksum download failed"
 	state verifying
 	want=$(awk -v f="$img" '$2 == f || $2 == "*" f {print $1}' "$T/sha256sums")
