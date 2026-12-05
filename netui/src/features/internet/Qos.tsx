@@ -16,15 +16,16 @@ const CATEGORY_TEXT: Record<Category, { label: string; hint: string }> = {
   calls: { label: 'Video calls first', hint: 'Zoom, Teams, Google Meet and FaceTime go ahead of everything else.' },
 };
 
-export function QosCard({ cfg }: { cfg: UciConfig }) {
+/** `wan2`: what WAN2 is (multi-WAN), when there is one. */
+export function QosCard({ cfg, wan2 }: { cfg: UciConfig; wan2?: string }) {
   const apply = useApply();
   const q = useMemo(() => readQos(cfg), [cfg]);
   const source = useMemo(() => qosDraft(q), [q]);
   const { draft, dirty, reset, update } = useDraft<QosDraft>(source);
   if (!draft) return null;
-  const errors = validateQos(draft);
+  const errors = validateQos(draft, !!wan2);
   const admin = !getSession()?.readOnly;
-  const speed = (key: 'down' | 'up', label: string) => (
+  const speed = (key: 'down' | 'up' | 'down2' | 'up2', label: string) => (
     <Field label={label} stacked error={errors[key]}>
       {(id) => (
         <div class="flex items-center gap-2">
@@ -60,10 +61,21 @@ export function QosCard({ cfg }: { cfg: UciConfig }) {
               onChange={(on) => update({ categories: { ...draft.categories, [c]: on } })}
             />
           ))}
-          <p class="pb-2 text-xs text-muted">Shapes the primary internet connection (WAN1).</p>
+          {wan2 ? (
+            <>
+              <p class="pt-2 text-xs font-medium">WAN2 ({wan2})</p>
+              <div class="grid grid-cols-2 gap-3">
+                {speed('down2', 'WAN2 download limit')}
+                {speed('up2', 'WAN2 upload limit')}
+              </div>
+              <p class="pb-2 text-xs text-muted">Leave WAN2’s limits empty to leave it unshaped. Priorities apply to both.</p>
+            </>
+          ) : (
+            <p class="pb-2 text-xs text-muted">Shapes the internet connection. A second one (Multi-WAN) gets its own limits here.</p>
+          )}
         </>
       )}
-      <SaveRow dirty={dirty} valid={Object.keys(errors).length === 0} onReset={reset} onApply={() => void apply.start(qosOps(draft, cfg), PLAN)} />
+      <SaveRow dirty={dirty} valid={Object.keys(errors).length === 0} onReset={reset} onApply={() => void apply.start(qosOps(draft, cfg, !!wan2), PLAN)} />
     </Card>
   );
 }

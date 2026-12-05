@@ -4,6 +4,7 @@ import { resetRouter, router } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
 import type { UciGet } from '../../api/types';
 import qosify from '../../../test/fixtures/flintstone/uci.get.qosify.json';
+import { wrxFixtures } from '../../../test/fixtures';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -30,5 +31,23 @@ describe('Smart Queues & Priorities (FlintStone, qosify)', () => {
     const sets = () => router.calls.filter((x) => x.object === 'uci' && x.method === 'set' && x.args.config === 'qosify');
     await waitFor(() => expect(sets().some((x) => (x.args.values as Record<string, unknown>).bandwidth_down === '900mbit')).toBe(true));
     expect(sets().some((x) => JSON.stringify(x.args.values).includes('gaming.conf'))).toBe(true);
+  });
+
+  it('offers WAN2 limits when there is a WAN2, and writes its own section', async () => {
+    const network = wrxFixtures('plain').uci.network();
+    network.wanb = { '.name': 'wanb', '.type': 'interface', '.anonymous': false, '.index': 99, proto: 'dhcp', device: 'usbwan' } as never;
+    resetRouter({ qosify: structuredClone((qosify as UciGet).values), network });
+    renderApp('#/settings/internet');
+    const c = await card();
+    fireEvent.click(within(c).getByRole('switch', { name: 'Smart Queues' }));
+    expect(within(c).getByText('WAN2 (USB tethering)')).toBeTruthy();
+    fireEvent.input(within(c).getByLabelText('Download limit'), { target: { value: '900' } });
+    fireEvent.input(within(c).getByLabelText('WAN2 download limit'), { target: { value: '50' } });
+    fireEvent.input(within(c).getByLabelText('WAN2 upload limit'), { target: { value: '10' } });
+    fireEvent.click(within(c).getByRole('button', { name: /Apply/ }));
+    await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(router.calls.some((x) => x.object === 'uci' && x.method === 'add' && x.args.config === 'qosify' && x.args.name === 'wanb')).toBe(true),
+    );
   });
 });

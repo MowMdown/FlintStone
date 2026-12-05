@@ -11,6 +11,15 @@ import { SpeedTestCard } from './SpeedTest';
 import { MultiWanCard } from './MultiWan';
 import { AdGuardCard } from './AdGuard';
 import { QosCard } from './Qos';
+import { readMultiWan, WAN2 } from '../../model/multiwan';
+import type { UciConfig } from '../../api/types';
+
+/** What WAN2 is, for Smart Queues' WAN2 limits; undefined without one. */
+function wan2Label(network: UciConfig | undefined): string | undefined {
+  if (!network?.[WAN2]) return undefined;
+  const m = readMultiWan(network, {});
+  return m.source === 'usb' ? 'USB tethering' : m.source === 'wifi' || !m.port ? 'WiFi repeater' : m.port;
+}
 import { AddonCard } from '../../components/InstallAddon';
 
 const LUCI = '/cgi-bin/luci/admin';
@@ -76,7 +85,7 @@ export function InternetPage() {
           )}
           <MultiWanCard network={network.data} firewall={firewall.data} />
           <SpeedTestCard />
-          {qosify.data ? <QosCard cfg={qosify.data} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} />}
+          {qosify.data ? <QosCard cfg={qosify.data} wan2={wan2Label(network.data)} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} />}
           {firewall.data && <AdGuardCard firewall={firewall.data} />}
           {upnpd.data && <UpnpCard cfg={upnpd.data} />}
           {ddns.data && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}
