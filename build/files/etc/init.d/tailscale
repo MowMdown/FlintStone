@@ -14,7 +14,11 @@ start_service() {
 	mkdir -p "$STATE"
 	procd_open_instance
 	procd_set_param command "$DIR/tailscaled" --state="$STATE/tailscaled.state" --statedir="$STATE" --port=41641
-	procd_set_param env TS_DEBUG_FIREWALL_MODE=auto
+	# iptables (through iptables-nft), not nftables: in nftables mode tailscaled
+	# writes native rules into the ip/ip6 mangle tables that mwan3 manages with
+	# iptables-nft, which then calls them incompatible and stops updating its
+	# rules (failover, per-device WAN).
+	procd_set_param env TS_DEBUG_FIREWALL_MODE=iptables
 	procd_set_param respawn
 	procd_set_param stdout 1
 	procd_set_param stderr 1
