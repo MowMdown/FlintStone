@@ -73,27 +73,3 @@ services:
       PUBLISH_REPO: "MowMdown/FlintStone"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       UPDATE_REPO: ""                  # where routers look (default PUBLISH_REPO)
-
-  # Test VM (x86-64) for Unraid's VMs; see docs/vm.md.
-  #   docker compose run --rm flintstone-vm
-  # Output: ./out/<version>-vm/*-squashfs-combined-efi.img.gz
-  flintstone-vm:
-    image: ghcr.io/mowmdown/flintstone-builder:latest
-    restart: "no"
-    profiles: ["vm"]
-    volumes:
-      - /mnt/user/appdata/flintstone/out:/out
-      - /mnt/user/appdata/flintstone/cache:/cache
-    environment:
-      TARGET: "vm"
-      OPENWRT: "latest"
-      ROUTER_PASSWORD: "${ROUTER_PASSWORD:-}"
-      LAN_IP: "10.42.0.1/16"
-      DHCP_START: "257"
-      DHCP_LIMIT: "254"
-      TIMEZONE: "EST5EDT,M3.2.0,M11.1.0"
-      ZONENAME: "America/New_York"
-      EXTRA_PACKAGES: ""
-      PUBLISH_REPO: "MowMdown/FlintStone"
-      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
-

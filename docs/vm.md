@@ -15,7 +15,9 @@ everything but WiFi and the Flint's own hardware.
 ## 1. Build
 
 ```
-docker compose run --rm flintstone-vm
+docker run --rm -e TARGET=vm -e LAN_IP=10.42.0.1/16 \
+  -v /mnt/user/appdata/flintstone/out:/out -v /mnt/user/appdata/flintstone/cache:/cache \
+  ghcr.io/mowmdown/flintstone-builder:latest
 ```
 
 Output: `/mnt/user/appdata/flintstone/out/<version>-vm/`, the file
