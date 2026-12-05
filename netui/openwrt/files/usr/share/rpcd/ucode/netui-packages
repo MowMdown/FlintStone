@@ -51,7 +51,8 @@ const ADDONS = {
 	firmware: { packages: ['owut'] },
 	wol: { packages: ['etherwake'] },
 	doh: { packages: ['https-dns-proxy'], after: '/etc/init.d/https-dns-proxy stop; /etc/init.d/https-dns-proxy disable' },
-	tailscale: { packages: ['tailscale'] },
+	// FlintStone installs Tailscale's own build in /opt/tailscale (it updates itself), not the package.
+	tailscale: { packages: ['tailscale'], files: ['/opt/tailscale/tailscaled'], keep: true },
 	tunnel: { packages: ['cloudflared'] },
 	// Removing the basic build stops the wpad service and installing the full one
 	// does not start it again: restart it, then bring the radios back.
@@ -190,7 +191,7 @@ const methods = {
 		call: function() {
 			const addons = {};
 			for (let name, a in ADDONS)
-				addons[name] = { installed: length(filter(a.check ?? a.packages, installed)) > 0 && (a.check ? true : length(filter(a.packages, installed)) == length(a.packages)) };
+				addons[name] = { installed: length(filter(a.files ?? [], (f) => access(f))) > 0 || length(filter(a.check ?? a.packages, installed)) > 0 && (a.check ? true : length(filter(a.packages, installed)) == length(a.packages)) };
 			const j = job();
 			const exit = trim(readfile(`${DIR}/exit`) ?? '');
 			return {

@@ -13,6 +13,13 @@
 #   WIFI_KEY         WiFi password, 8-63 characters (WPA2/WPA3)
 #   COUNTRY          WiFi country code, e.g. US (default US when WIFI_SSID is set)
 #   EXTRA_PACKAGES   more packages, space separated; "-name" removes one
+#   AGH_VERSION      AdGuard Home release, e.g. v1.0.1 (default: latest)
+#   TAILSCALE_TRACK  stable (default) or unstable
+#
+# AdGuard Home and Tailscale come from their own releases into /opt (the app
+# layer): they update themselves and survive firmware upgrades. With
+# ROUTER_PASSWORD set, AdGuard Home is set up as the network's DNS (user
+# admin); without it, finish its setup at http://<router>:3000/.
 #
 # Output: /out/<release>/ (mount a folder there). /cache keeps downloads.
 set -euo pipefail
@@ -20,7 +27,7 @@ set -euo pipefail
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'flintstone-build: %s\n' "$*" >&2; exit 1; }
 
-case "${1:-}" in -h|--help|help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help|help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
 OPENWRT="${OPENWRT:-latest}"
 PROFILE="${PROFILE:-glinet_gl-mt6000}"
@@ -61,6 +68,35 @@ cp /flintstone/packages/*.apk "$work/packages/"
 # --- Files added to the image, plus first-boot settings from the environment
 files="$work/files"
 cp -a /flintstone/files "$files"
+# --- App layer: AdGuard Home and Tailscale from their own releases (arm64)
+fetch_verified() { # url sha256 dest
+	curl -fsSL -o "$3" "$1" || die "download failed: $1"
+	[ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch: $1"
+}
+AGH_VERSION="${AGH_VERSION:-latest}"
+if [ "$AGH_VERSION" = latest ]; then
+	AGH_VERSION="$(curl -fsSL https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest | jq -r .tag_name)" || die "cannot find the latest AdGuard Home"
+fi
+say "AdGuard Home $AGH_VERSION"
+agh_base="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_VERSION"
+agh_sum="$(curl -fsSL "$agh_base/checksums.txt" | awk '$2 ~ /AdGuardHome_linux_arm64\.tar\.gz$/ {print $1}')"
+[ -n "$agh_sum" ] || die "no AdGuard Home checksum for linux_arm64 in $AGH_VERSION"
+fetch_verified "$agh_base/AdGuardHome_linux_arm64.tar.gz" "$agh_sum" /tmp/agh.tgz
+mkdir -p "$files/opt/adguardhome"
+tar -xzf /tmp/agh.tgz -C "$files/opt/adguardhome" --strip-components=2 ./AdGuardHome/AdGuardHome
+chmod 755 "$files/opt/adguardhome/AdGuardHome"
+
+track="${TAILSCALE_TRACK:-stable}"
+ts_json="$(curl -fsSL "https://pkgs.tailscale.com/$track/?mode=json")" || die "cannot read Tailscale's $track releases"
+ts_file="$(printf '%s' "$ts_json" | jq -r '.Tarballs.arm64')"
+[ -n "$ts_file" ] && [ "$ts_file" != null ] || die "no Tailscale arm64 build on the $track track"
+say "Tailscale $ts_file"
+ts_sum="$(curl -fsSL "https://pkgs.tailscale.com/$track/$ts_file.sha256" | cut -d' ' -f1)"
+fetch_verified "https://pkgs.tailscale.com/$track/$ts_file" "$ts_sum" /tmp/ts.tgz
+mkdir -p "$files/opt/tailscale"
+tar -xzf /tmp/ts.tgz -C "$files/opt/tailscale" --strip-components=1 --wildcards '*/tailscale' '*/tailscaled'
+chmod 755 "$files/opt/tailscale/tailscale" "$files/opt/tailscale/tailscaled"
+
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 settings="$files/etc/uci-defaults/91-flintstone-settings"
 {
@@ -111,8 +147,45 @@ commit rpcd
 UCI
 PASS
 	fi
-	echo 'exit 0'
 } >"$settings"
+# AdGuard Home on port 53 as the network's DNS; dnsmasq moves to 54 and keeps
+# DHCP and local names (*.lan, reverse lookups), which AdGuard asks it for.
+if [ -n "${ROUTER_PASSWORD:-}" ]; then
+	agh_hash="$(htpasswd -nbBC 10 admin "$ROUTER_PASSWORD" | cut -d: -f2-)"
+	cat >"$files/opt/adguardhome/AdGuardHome.yaml" <<YAML
+http:
+  address: 0.0.0.0:3000
+users:
+  - name: admin
+    password: $agh_hash
+dns:
+  bind_hosts:
+    - 0.0.0.0
+  port: 53
+  upstream_dns:
+    - https://dns.quad9.net/dns-query
+    - https://cloudflare-dns.com/dns-query
+    - "[/lan/]127.0.0.1:54"
+  bootstrap_dns:
+    - 9.9.9.9
+    - 1.1.1.1
+  local_ptr_upstreams:
+    - 127.0.0.1:54
+  use_private_ptr_resolvers: true
+schema_version: 35
+YAML
+	chmod 600 "$files/opt/adguardhome/AdGuardHome.yaml"
+	cat >>"$settings" <<'DNS'
+# AdGuard Home answers DNS on 53; dnsmasq keeps DHCP and local names on 54
+# and hands out the router as DNS server itself (it would not on port 54).
+uci set dhcp.@dnsmasq[0].port='54'
+lan_ip="$(uci -q get network.lan.ipaddr | cut -d/ -f1)"
+uci -q del_list dhcp.lan.dhcp_option="6,$lan_ip"
+uci add_list dhcp.lan.dhcp_option="6,$lan_ip"
+uci commit dhcp
+DNS
+fi
+echo 'exit 0' >>"$settings"
 
 packages="$(sed -e 's/#.*//' /flintstone/packages.txt | xargs) ${EXTRA_PACKAGES:-}"
 chown -R builder: "$work"

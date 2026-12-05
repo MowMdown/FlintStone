@@ -1,0 +1,4 @@
+# FlintStone app layer: survives firmware upgrades, updates itself.
+/opt/adguardhome/
+/opt/tailscale/
+/etc/tailscale/

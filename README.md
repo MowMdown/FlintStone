@@ -11,6 +11,14 @@ Dual WAN (Settings › Internet › Multi-WAN): WAN2 can be a spare Ethernet por
 another WiFi network (repeater) or a phone or hotspot over USB, for failover
 or load balancing.
 
+## Layers
+
+- **OS image:** read-only OpenWrt + netui, replaced as a whole on upgrade.
+- **Apps:** AdGuard Home (`/opt/adguardhome`) and Tailscale (`/opt/tailscale`)
+  from their own releases. They update themselves (AdGuard's Update button,
+  `tailscale update` / auto-update) and are kept across firmware upgrades.
+- **Settings:** `/etc/config`, kept across upgrades; netui's Change History undoes changes.
+
 ## Build
 
 GitHub Actions (`.github/workflows/builder.yml`) publishes a builder image;

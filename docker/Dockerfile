@@ -4,7 +4,7 @@
 FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential ca-certificates curl file gawk gettext git jq libncurses-dev \
+      apache2-utils build-essential ca-certificates curl file gawk gettext git jq libncurses-dev \
       libssl-dev openssl python3 python3-setuptools rsync unzip wget xsltproc zlib1g-dev zstd \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -u 1000 builder

@@ -32,6 +32,14 @@ All settings are optional; `--help` lists them:
 | `WIFI_SSID` / `WIFI_KEY` | WiFi off | turns WiFi on, both bands, WPA2/WPA3 |
 | `COUNTRY` | `US` | WiFi country code |
 | `EXTRA_PACKAGES` | | more packages, space separated; `-name` removes one |
+| `AGH_VERSION` | latest | AdGuard Home release, e.g. `v1.0.1` |
+| `TAILSCALE_TRACK` | `stable` | or `unstable` |
+
+AdGuard Home and Tailscale are downloaded from their own releases (checksums
+checked) into `/opt` on the router: they update themselves and survive
+firmware upgrades. With `ROUTER_PASSWORD` set, AdGuard Home is ready as the
+network's DNS (user `admin`, same password) at `http://<router>:3000/`;
+without it, its setup wizard runs there.
 
 Your settings are baked into the firmware (passwords only as hashes, the WiFi
 password as is), so keep the firmware file to yourself.

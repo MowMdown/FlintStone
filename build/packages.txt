@@ -14,7 +14,7 @@ wpad-mbedtls
 luci-proto-wireguard
 wireguard-tools
 kmod-wireguard
-tailscale
+kmod-tun     # Tailscale (installed in /opt/tailscale, not as a package)
 
 # WAN2 over USB tethering: Android (RNDIS), most hotspots (CDC Ethernet/NCM),
 # iPhone (ipheth + usbmuxd). ip-full renames the device (hotplug.d/net/30-usbwan).
@@ -28,8 +28,7 @@ ip-full
 # Access point mode: reachable as flintstone.local whatever address it gets
 umdns
 
-# DNS filtering
-adguardhome
+# AdGuard Home is installed in /opt/adguardhome by the builder, not as a package
 
 # netui add-ons, preinstalled
 nlbwmon
