@@ -50,6 +50,17 @@ without it, its setup wizard runs there.
 Your settings are baked into the firmware (passwords only as hashes, the WiFi
 password as is), so keep the firmware file to yourself.
 
+## On GitHub (no Docker needed)
+
+Actions › **Build firmware** › Run workflow builds the firmware with the
+latest builder image and publishes it as a release in this repository, the
+same as PUBLISH_REPO; routers find it in netui › System › Firmware. Pick the
+OpenWrt release and flint2 or vm when you run it. The other settings are
+repository variables (Settings › Secrets and variables › Actions ›
+Variables: LAN_IP, DHCP_START, DHCP_LIMIT, TIMEZONE, ZONENAME, COUNTRY,
+HOSTNAME_SET, EXTRA_PACKAGES, …); unset ones use the defaults in
+`.github/workflows/firmware.yml`. No passwords: published builds are public.
+
 ## Unraid
 
 Run the command above from the Unraid terminal, or add it under Docker ›

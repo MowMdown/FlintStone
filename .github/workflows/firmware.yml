@@ -1,0 +1,79 @@
+# Builds FlintStone firmware with the builder image and publishes it as a
+# release in this repository; routers find it in netui › System › Firmware.
+# Run it from Actions › Build firmware › Run workflow.
+#
+# Settings come from repository variables (Settings › Secrets and variables ›
+# Actions › Variables), with the defaults below. Published builds are public:
+# no passwords here, ever (routers keep their own settings on update).
+name: Build firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwrt:
+        description: OpenWrt release (25.12.x, or latest)
+        default: '25.12.6'
+      target:
+        description: What to build
+        type: choice
+        options: [flint2, vm]
+        default: flint2
+
+permissions:
+  contents: write # create the release
+
+concurrency:
+  group: firmware
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # The Image Builder and packages, reused between runs of one release.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cache
+          key: flintstone-${{ inputs.target }}-${{ inputs.openwrt }}-${{ github.run_id }}
+          restore-keys: flintstone-${{ inputs.target }}-${{ inputs.openwrt }}-
+
+      - name: Build and publish
+        env:
+          OPENWRT: ${{ inputs.openwrt }}
+          TARGET: ${{ inputs.target }}
+          HOSTNAME_SET: ${{ vars.HOSTNAME_SET || 'FlintStone' }}
+          LAN_IP: ${{ vars.LAN_IP || '10.0.0.1/16' }}
+          DHCP_START: ${{ vars.DHCP_START || '257' }}
+          DHCP_LIMIT: ${{ vars.DHCP_LIMIT || '254' }}
+          TIMEZONE: ${{ vars.TIMEZONE || 'EST5EDT,M3.2.0,M11.1.0' }}
+          ZONENAME: ${{ vars.ZONENAME || 'America/New_York' }}
+          COUNTRY: ${{ vars.COUNTRY || 'US' }}
+          EXTRA_PACKAGES: ${{ vars.EXTRA_PACKAGES }}
+          AGH_VERSION: ${{ vars.AGH_VERSION || 'latest' }}
+          TAILSCALE_TRACK: ${{ vars.TAILSCALE_TRACK || 'stable' }}
+          NETBOOTXYZ_VERSION: ${{ vars.NETBOOTXYZ_VERSION || 'latest' }}
+          PUBLISH_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/cache"
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/flintstone-builder:latest
+          docker pull "$image"
+          # No WiFi name or passwords: setup WiFi on a fresh install, and a
+          # published build must not carry secrets.
+          docker run --rm \
+            -v "$RUNNER_TEMP/out:/out" -v "$RUNNER_TEMP/cache:/cache" \
+            -e OPENWRT -e TARGET -e HOSTNAME_SET -e LAN_IP -e DHCP_START -e DHCP_LIMIT \
+            -e TIMEZONE -e ZONENAME -e COUNTRY -e EXTRA_PACKAGES -e AGH_VERSION \
+            -e TAILSCALE_TRACK -e NETBOOTXYZ_VERSION -e PUBLISH_REPO -e GITHUB_TOKEN \
+            "$image"
+          # The cache is saved by the runner user.
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/cache"
+
+      - name: Summary
+        if: success()
+        run: |
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" -L 1 --json tagName -q '.[0].tagName')
+          echo "Published [$tag](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag): install it from netui › System › Firmware." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
