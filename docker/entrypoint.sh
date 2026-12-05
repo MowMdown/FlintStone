@@ -36,7 +36,7 @@
 # AdGuard Home and Tailscale come from their own releases into /opt (the app
 # layer): they update themselves and survive firmware upgrades. With
 # ROUTER_PASSWORD set, AdGuard Home is set up as the network's DNS (user
-# admin); without it, finish its setup at http://<router>:3000/.
+# admin); without it, netui's AdGuard card runs AdGuard's own setup wizard.
 #
 # Output: /out/<release>/ (mount a folder there). /cache keeps downloads.
 set -euo pipefail
@@ -272,7 +272,7 @@ UCI
 PASS
 	fi
 } >"$settings"
-# AdGuard Home on port 53 as the network's DNS; dnsmasq moves to 54 and keeps
+# AdGuard Home on port 53 as the network's DNS; dnsmasq moves to 3053 and keeps
 # DHCP and local names (*.lan, reverse lookups), which AdGuard asks it for.
 if [ -n "${ROUTER_PASSWORD:-}" ]; then
 	agh_hash="$(htpasswd -nbBC 10 admin "$ROUTER_PASSWORD" | cut -d: -f2-)"
@@ -289,20 +289,20 @@ dns:
   upstream_dns:
     - https://dns.quad9.net/dns-query
     - https://cloudflare-dns.com/dns-query
-    - "[/lan/]127.0.0.1:54"
+    - "[/lan/]127.0.0.1:3053"
   bootstrap_dns:
     - 9.9.9.9
     - 1.1.1.1
   local_ptr_upstreams:
-    - 127.0.0.1:54
+    - 127.0.0.1:3053
   use_private_ptr_resolvers: true
 schema_version: 35
 YAML
 	chmod 600 "$files/opt/adguardhome/AdGuardHome.yaml"
 	cat >>"$settings" <<'DNS'
-# AdGuard Home answers DNS on 53; dnsmasq keeps DHCP and local names on 54
-# and hands out the router as DNS server itself (it would not on port 54).
-uci set dhcp.@dnsmasq[0].port='54'
+# AdGuard Home answers DNS on 53; dnsmasq keeps DHCP and local names on 3053
+# and hands out the router as DNS server itself (it would not on port 3053).
+uci set dhcp.@dnsmasq[0].port='3053'
 lan_ip="$(uci -q get network.lan.ipaddr | cut -d/ -f1)"
 uci -q del_list dhcp.lan.dhcp_option="6,$lan_ip"
 uci add_list dhcp.lan.dhcp_option="6,$lan_ip"

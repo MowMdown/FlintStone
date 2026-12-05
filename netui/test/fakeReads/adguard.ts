@@ -10,7 +10,17 @@ export function seedAdGuard(r: FakeRouter, s: Partial<AdGuardStatus> = {}): void
 }
 
 export const handle: FakeReadHandler = (object, method, _args, router) => {
-  if (object !== 'flintstone.adguard' || method !== 'status') return undefined;
+  if (object !== 'flintstone.adguard') return undefined;
   const s = states.get(router);
-  return s ? structuredClone(s) : undefined;
+  if (!s) return undefined;
+  if (method === 'status') return structuredClone(s);
+  if (method === 'setup' && s.setup) {
+    s.setup = { ...s.setup, setting_up: true, router_dns_port: 3053 };
+    return { result: true };
+  }
+  if (method === 'revert' && s.setup) {
+    s.setup = { ...s.setup, setting_up: false, router_dns_port: 53 };
+    return { result: true };
+  }
+  return undefined;
 };

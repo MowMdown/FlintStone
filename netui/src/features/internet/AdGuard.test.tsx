@@ -37,4 +37,24 @@ describe('AdGuard Home (FlintStone)', () => {
     expect(within(c).getByText(/not answering DNS on port 53 \(it uses 5353\)/)).toBeTruthy();
     expect((within(c).getByRole('switch', { name: 'Force all DNS through AdGuard Home' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('FlintStone: sets AdGuard Home up with its own wizard, and can cancel', async () => {
+    seedAdGuard(router, { web_port: null, dns_port: null, config: null, setup: { configured: false, setting_up: false, router_dns_port: 53 } });
+    renderApp('#/settings/internet');
+    fireEvent.click(await screen.findByRole('button', { name: 'Set Up AdGuard Home' }));
+    const link = await screen.findByRole('link', { name: /Open AdGuard Home’s Setup/ });
+    expect(link.getAttribute('href')).toMatch(/:3000\/$/);
+    expect(screen.getByText(/moved to port 3053/)).toBeTruthy();
+    expect(router.calls.some((c) => c.object === 'flintstone.adguard' && c.method === 'setup')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: 'Set Up AdGuard Home' });
+  });
+
+  it('FlintStone: shows the usual card once AdGuard Home is set up', async () => {
+    seedAdGuard(router, { setup: { configured: true, setting_up: false, router_dns_port: 3053 } });
+    renderApp('#/settings/internet');
+    await screen.findByText('Force all DNS through AdGuard Home');
+    expect(screen.queryByRole('button', { name: 'Set Up AdGuard Home' })).toBeNull();
+  });
 });
+

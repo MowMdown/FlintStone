@@ -1,15 +1,15 @@
 // FlintStone: AdGuard Home on the router, and forcing every device's DNS
 // through it (model/forceDns.ts).
 
-import { useMemo } from 'preact/hooks';
-import { useAdGuard } from '../../api/adguard';
+import { useMemo, useState } from 'preact/hooks';
+import { adguardRevert, adguardSetup, useAdGuard, type AdGuardStatus } from '../../api/adguard';
 import type { UciConfig } from '../../api/types';
 import { getSession } from '../../api/ubus';
 import { useApply } from '../../api/useApply';
 import { forceDnsOps, readForceDns } from '../../model/forceDns';
 import { useDraft } from '../../lib/useDraft';
 import { IconExternal } from '../../components/icons';
-import { Banner, Card, Detail, Dot, ToggleRow } from '../../components/ui';
+import { Banner, Button, Card, Detail, Dot, ToggleRow } from '../../components/ui';
 import { SaveRow } from './Services';
 import { PLAN } from './Wan';
 
@@ -26,6 +26,7 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
   const { draft, dirty, reset, update } = useDraft<Draft | undefined>(source);
   const s = status.data;
   if (!s?.installed || !draft) return null;
+  if (s.setup && !s.setup.configured) return <AdGuardSetup setup={s.setup} refresh={() => void status.refetch()} />;
 
   const admin = !getSession()?.readOnly;
   const port53 = s.dns_port === 53;
@@ -110,3 +111,82 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
     </Card>
   );
 }
+
+/** FlintStone: AdGuard Home not set up yet: run its own wizard with the router's DNS moved aside. */
+function AdGuardSetup({ setup, refresh }: { setup: NonNullable<AdGuardStatus['setup']>; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const admin = !getSession()?.readOnly;
+  const wizard = `http://${location.hostname}:3000/`;
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  return (
+    <Card title="AdGuard Home">
+      {setup.setting_up ? (
+        <div class="space-y-3">
+          <Banner tone="accent" role="status">
+            The router’s DNS has moved to port 3053, and name lookups pause until AdGuard Home’s setup is done.
+          </Banner>
+          <ol class="list-decimal space-y-1 pl-5 text-sm">
+            <li>
+              Admin Web Interface: port <strong>3000</strong> (80 is netui’s).
+            </li>
+            <li>
+              DNS server: all interfaces, port <strong>53</strong>.
+            </li>
+            <li>Create the admin account and finish.</li>
+          </ol>
+          <p class="text-xs text-muted">
+            The router then adds local names (*.lan) to AdGuard Home. Not finished within 15 minutes: the router’s DNS goes
+            back to port 53.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a
+              class="inline-flex h-8 items-center gap-1 rounded-md bg-accent px-3 text-[13px] font-medium text-white hover:bg-accent-hover"
+              href={wizard}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open AdGuard Home’s Setup <IconExternal size={12} />
+            </a>
+            {admin && (
+              <Button disabled={busy} onClick={() => void run(adguardRevert)}>
+                Cancel
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div class="space-y-3">
+          <p class="text-muted">
+            AdGuard Home blocks ads and trackers for the whole network and shows what each device looks up. Its own setup
+            creates the admin account; the router makes room for it and connects it.
+          </p>
+          {admin && (
+            <Button variant="primary" disabled={busy} onClick={() => void run(adguardSetup)}>
+              Set Up AdGuard Home
+            </Button>
+          )}
+        </div>
+      )}
+      {error && (
+        <div class="mt-3">
+          <Banner tone="bad" role="alert">
+            {error}
+          </Banner>
+        </div>
+      )}
+    </Card>
+  );
+}
+

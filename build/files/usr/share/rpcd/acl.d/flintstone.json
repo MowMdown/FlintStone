@@ -37,6 +37,10 @@
 				"flintstone.update": [
 					"check",
 					"install"
+				],
+				"flintstone.adguard": [
+					"setup",
+					"revert"
 				]
 			},
 			"uci": [

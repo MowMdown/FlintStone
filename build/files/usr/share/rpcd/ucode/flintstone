@@ -37,7 +37,7 @@ const run = (arg) => run_cmd(`${MODE} ${arg}`);
 // AdGuard Home: installed, running, and the ports in its config (the package's
 // paths and older/newer key names alike). Forcing DNS needs it on port 53.
 const AGH_INIT = '/etc/init.d/adguardhome';
-const AGH_CONFIGS = ['/etc/adguardhome.yaml', '/etc/adguardhome/adguardhome.yaml', '/etc/AdGuardHome/AdGuardHome.yaml', '/opt/AdGuardHome/AdGuardHome.yaml'];
+const AGH_CONFIGS = ['/opt/adguardhome/AdGuardHome.yaml', '/etc/adguardhome.yaml', '/etc/adguardhome/adguardhome.yaml', '/etc/AdGuardHome/AdGuardHome.yaml', '/opt/AdGuardHome/AdGuardHome.yaml'];
 
 function agh_ports() {
 	for (let path in AGH_CONFIGS) {
@@ -69,7 +69,14 @@ function agh_status() {
 	const p = popen(`${AGH_INIT} running >/dev/null 2>&1; echo $?`);
 	const running = p ? trim(p.read('all') ?? '') == '0' : false;
 	p?.close();
-	return { installed: true, running, ...agh_ports() };
+	// FlintStone: set up with AdGuard's own wizard (/usr/libexec/flintstone/adguard).
+	let setup = null;
+	const s = popen('/usr/libexec/flintstone/adguard status 2>/dev/null');
+	if (s) {
+		try { setup = json(trim(s.read('all') ?? '')); } catch (e) { setup = null; }
+		s.close();
+	}
+	return { installed: true, running, ...agh_ports(), setup };
 }
 
 // OS images for rollback (/usr/libexec/flintstone/images).
@@ -167,6 +174,8 @@ return {
 	},
 	'flintstone.adguard': {
 		status: { call: agh_status },
+		setup: { call: () => run_cmd('/usr/libexec/flintstone/adguard setup') },
+		revert: { call: () => run_cmd('/usr/libexec/flintstone/adguard revert') },
 	},
 	'flintstone.mode': {
 		status: { call: status },

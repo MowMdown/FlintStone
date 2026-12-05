@@ -2,7 +2,7 @@
 // An error (plain netui, no FlintStone plugin) hides the AdGuard card.
 
 import { useQuery } from '@tanstack/react-query';
-import { read } from './ubus';
+import { call, read } from './ubus';
 
 export interface AdGuardStatus {
   installed: boolean;
@@ -11,6 +11,8 @@ export interface AdGuardStatus {
   config?: string | null;
   web_port?: number | null;
   dns_port?: number | null;
+  /** FlintStone: set up with AdGuard's own wizard (null without the script). */
+  setup?: { configured: boolean; setting_up: boolean; router_dns_port: number } | null;
 }
 
 export const adguardKey = ['flintstone.adguard', 'status'] as const;
@@ -19,7 +21,18 @@ export function useAdGuard() {
   return useQuery({
     queryKey: adguardKey,
     queryFn: () => read<AdGuardStatus>('flintstone.adguard', 'status'),
-    refetchInterval: 30_000,
+    refetchInterval: (q) => (q.state.data?.setup?.setting_up ? 3_000 : 30_000),
     retry: false,
   });
 }
+
+async function act(method: 'setup' | 'revert'): Promise<void> {
+  const r = await call<{ error?: string }>('flintstone.adguard', method);
+  if (r?.error) throw new Error(r.error);
+}
+
+/** Move the router's DNS to 3053 and start AdGuard's wizard; the router finishes when the wizard is done. */
+export const adguardSetup = () => act('setup');
+/** Give up on the wizard: the router's DNS back on 53. */
+export const adguardRevert = () => act('revert');
+

@@ -1,0 +1,116 @@
+#!/bin/sh
+# AdGuard Home as the network's DNS, set up with its own wizard.
+#
+#   adguard setup   move the router's DNS (dnsmasq) to port 3053 so AdGuard's
+#                   wizard (http://<router>:3000/) can take 53, then wait for
+#                   the wizard: finish when it has written its config, back
+#                   to the router's DNS on 53 after 15 minutes without.
+#   adguard finish  point AdGuard at the router for local names (*.lan) and
+#                   reverse lookups, restart it. Needs it on port 53, or the
+#                   router's DNS goes back to 53.
+#   adguard revert  the router's DNS back on 53
+#   adguard status  JSON: configured, setting_up
+#
+# dnsmasq keeps DHCP; on 3053 it no longer names itself as the DNS server, so
+# DHCP option 6 hands out the router's address (AdGuard on 53).
+
+AGH=${FLINTSTONE_AGH:-/opt/adguardhome}
+CONF=$AGH/AdGuardHome.yaml
+STATE=${FLINTSTONE_DIR:-/etc/flintstone}/adguard-setup
+INIT=${FLINTSTONE_AGH_INIT:-/etc/init.d/adguardhome}
+PORT=3053
+WAIT=${FLINTSTONE_AGH_WAIT:-900}
+
+say() { logger -t flintstone-adguard "$*" 2>/dev/null; echo "$*"; }
+lan_ip() { uci -q get network.lan.ipaddr | cut -d/ -f1; }
+
+dns_to() { # 3053 | 53
+	ip=$(lan_ip)
+	uci -q del_list dhcp.lan.dhcp_option="6,$ip"
+	if [ "$1" = "$PORT" ]; then
+		uci set dhcp.@dnsmasq[0].port="$PORT"
+		uci add_list dhcp.lan.dhcp_option="6,$ip"
+	else
+		uci -q delete dhcp.@dnsmasq[0].port
+	fi
+	uci commit dhcp
+	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+}
+
+conf_port() { awk '/^dns:/{d=1;next} /^[^ ]/{d=0} d && /^  port:/{print $2; exit}' "$CONF"; }
+
+case "$1" in
+setup)
+	[ -f "$CONF" ] && { echo "AdGuard Home is already set up" >&2; exit 1; }
+	[ -x "$AGH/AdGuardHome" ] || { echo "AdGuard Home is not installed" >&2; exit 1; }
+	mkdir -p "$(dirname "$STATE")"
+	date +%s >"$STATE"
+	dns_to "$PORT"
+	"$INIT" enable >/dev/null 2>&1
+	"$INIT" restart >/dev/null 2>&1
+	say "router DNS on $PORT; AdGuard Home's setup is at http://$(lan_ip):3000/"
+	"$0" watch </dev/null >/dev/null 2>&1 &
+	;;
+watch)
+	start=$(cat "$STATE" 2>/dev/null || date +%s)
+	while [ -f "$STATE" ]; do
+		if [ -f "$CONF" ] && grep -q '^users:' "$CONF"; then
+			sleep 3 # the wizard writes its file, then starts DNS
+			exec "$0" finish
+		fi
+		if [ $(($(date +%s) - start)) -ge "$WAIT" ]; then
+			say "AdGuard Home's setup was not finished: router DNS back on 53"
+			exec "$0" revert
+		fi
+		sleep 5
+	done
+	;;
+finish)
+	rm -f "$STATE"
+	port=$(conf_port)
+	if [ "$port" != 53 ]; then
+		say "AdGuard Home answers DNS on port ${port:-?}, not 53: router DNS back on 53"
+		dns_to 53
+		exit 1
+	fi
+	cp -p "$CONF" "$CONF.before-flintstone"
+	awk -v up="'[/lan/]127.0.0.1:$PORT'" -v ptr="127.0.0.1:$PORT" '
+		/^dns:/ { d = 1; print; next }
+		/^[^ ]/ { d = 0 }
+		d && /^  upstream_dns:/ {
+			print
+			if ((getline nxt) <= 0) { print "    - " up; next }
+			ind = substr(nxt, 1, index(nxt, "-") - 1)
+			if (ind == "" || nxt !~ /^ +- /) ind = "    "
+			if (index(nxt, "/lan/") == 0) print ind "- " up
+			print nxt
+			next
+		}
+		d && /^  local_ptr_upstreams: *\[\] *$/ { print "  local_ptr_upstreams:"; print "    - " ptr; next }
+		d && /^  use_private_ptr_resolvers:/ { print "  use_private_ptr_resolvers: true"; next }
+		{ print }
+' "$CONF.before-flintstone" >"$CONF.new" && mv "$CONF.new" "$CONF"
+	chmod 600 "$CONF"
+	if [ -z "$FLINTSTONE_AGH_NOCHECK" ] && ! "$AGH/AdGuardHome" --check-config -c "$CONF" >/dev/null 2>&1; then
+		cp -p "$CONF.before-flintstone" "$CONF"
+		say "could not add local names to AdGuard Home's settings; it works without them"
+	fi
+	"$INIT" restart >/dev/null 2>&1
+	say "AdGuard Home is the network's DNS; the router answers local names on $PORT"
+	;;
+revert)
+	rm -f "$STATE"
+	dns_to 53
+	;;
+status)
+	configured=false setting_up=false
+	[ -f "$CONF" ] && grep -q '^users:' "$CONF" && configured=true
+	[ -f "$STATE" ] && setting_up=true
+	printf '{"configured":%s,"setting_up":%s,"router_dns_port":%s}\n' "$configured" "$setting_up" \
+		"$(uci -q get dhcp.@dnsmasq[0].port || echo 53)"
+	;;
+*)
+	echo "usage: adguard setup|finish|revert|status" >&2
+	exit 2
+	;;
+esac
