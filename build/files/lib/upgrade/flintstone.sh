@@ -7,13 +7,16 @@
 #           Their settings are in keep.d/flintstone-apps, so backups have them.
 #   images  the image being installed becomes "current", the one it replaces
 #           "previous" (/usr/libexec/flintstone/images), for rollback.
+#   packages  packages added since the running image was installed (apk add,
+#           netui add-ons): listed in /etc/flintstone/user-packages, which
+#           /usr/libexec/flintstone/packages installs again after the upgrade.
 
 flintstone_upgrade_files() {
 	[ -z "$CONF_BACKUP" ] && [ "$CONF_BACKUP_LIST" != 1 ] || return 0
 	[ -n "$IMAGE" ] && [ -f "$IMAGE" ] && /usr/libexec/flintstone/images rotate "$IMAGE"
 	find /opt/adguardhome/ /opt/tailscale/ /opt/flintstone/ \
-		/lib/upgrade/flintstone.sh /lib/upgrade/keep.d/flintstone-apps \
 		\( -type f -o -type l \) 2>/dev/null >>"$1"
+	/usr/libexec/flintstone/packages save && echo /etc/flintstone/user-packages >>"$1"
 	return 0
 }
 

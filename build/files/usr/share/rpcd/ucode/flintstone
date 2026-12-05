@@ -82,6 +82,20 @@ function image_info(name) {
 	return json(readfile(`${IMAGES}/${name}.json`) ?? '{}') ?? {};
 }
 
+function package_status() {
+	const p = popen('/usr/libexec/flintstone/packages status 2>/dev/null');
+	if (!p)
+		return null;
+	const out = trim(p.read('all') ?? '');
+	p.close();
+	try {
+		return length(out) ? json(out) : null;
+	}
+	catch (e) {
+		return null;
+	}
+}
+
 function images_status() {
 	const release = {};
 	for (let line in split(readfile('/etc/openwrt_release') ?? '', '\n')) {
@@ -100,6 +114,8 @@ function images_status() {
 		current: image_info('current'),
 		previous: image_info('previous'),
 		pending,
+		// Packages added before the last upgrade, being put back (packages).
+		packages: package_status(),
 	};
 }
 

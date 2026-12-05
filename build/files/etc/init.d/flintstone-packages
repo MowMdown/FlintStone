@@ -1,0 +1,10 @@
+#!/bin/sh /etc/rc.common
+# After a firmware upgrade: install again the packages added before it
+# (/usr/libexec/flintstone/packages), in the background once online.
+
+START=99
+
+start() {
+	[ -s /etc/flintstone/user-packages ] || return 0
+	/usr/libexec/flintstone/packages reinstall </dev/null >/dev/null 2>&1 &
+}

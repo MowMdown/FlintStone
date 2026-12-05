@@ -1,0 +1,78 @@
+#!/bin/sh
+# Packages added to a running FlintStone (apk add, netui add-ons) are lost
+# when a new image is flashed. They are put back after the upgrade:
+#
+#   packages save       list the packages added since this image (the
+#                       running /etc/apk/world against the image's,
+#                       /rom/etc/apk/world) in /etc/flintstone/user-packages;
+#                       false when there are none. Run by the upgrade hook.
+#   packages reinstall  install that list once the package server answers,
+#                       retrying for 30 minutes; run at boot. What fails to
+#                       install is listed in user-packages.failed.
+#   packages status     JSON: waiting, failed, running
+
+D=${FLINTSTONE_DIR:-/etc/flintstone}
+ROOT=${FLINTSTONE_ROOT:-}
+LIST=$D/user-packages
+FAILED=$D/user-packages.failed
+LOG=$D/user-packages.log
+LOCK=${FLINTSTONE_TMP:-/tmp}/flintstone-packages.lock
+
+say() { logger -t flintstone-packages "$*" 2>/dev/null; echo "$*" >>"$LOG"; }
+
+case "$1" in
+save)
+	world=$ROOT/etc/apk/world
+	base=$ROOT/rom/etc/apk/world
+	[ -f "$world" ] && [ -f "$base" ] || exit 1
+	mkdir -p "$D"
+	# Names only: world entries can carry a version ("foo>=1.2", "foo=1.2-r1").
+	sed 's/[<>=~].*//' "$base" | sort -u >"$LIST.base"
+	sed 's/[<>=~].*//' "$world" | sort -u | grep -vxF -f "$LIST.base" | grep . >"$LIST.new"
+	rm -f "$LIST.base"
+	if [ -s "$LIST.new" ]; then
+		mv "$LIST.new" "$LIST"
+		exit 0
+	fi
+	rm -f "$LIST.new" "$LIST"
+	exit 1
+	;;
+reinstall)
+	[ -s "$LIST" ] || exit 0
+	mkdir "$LOCK" 2>/dev/null || exit 0
+	trap 'rmdir "$LOCK"' EXIT
+	: >"$LOG"
+	say "putting back: $(tr '\n' ' ' <"$LIST")"
+	i=0
+	until apk update >>"$LOG" 2>&1; do
+		i=$((i + 1))
+		if [ "$i" -ge "${FLINTSTONE_TRIES:-60}" ]; then
+			say "no package server after 30 minutes; trying again at the next boot"
+			exit 1
+		fi
+		sleep "${FLINTSTONE_WAIT:-30}"
+	done
+	: >"$FAILED.new"
+	while read -r p; do
+		[ -n "$p" ] || continue
+		apk add "$p" >>"$LOG" 2>&1 || echo "$p" >>"$FAILED.new"
+	done <"$LIST"
+	if [ -s "$FAILED.new" ]; then
+		mv "$FAILED.new" "$FAILED"
+		say "could not install: $(tr '\n' ' ' <"$FAILED")"
+	else
+		rm -f "$FAILED.new" "$FAILED"
+		say "all packages back"
+	fi
+	rm -f "$LIST"
+	;;
+status)
+	j() { [ -s "$1" ] && sed 's/.*/"&"/' "$1" | tr '\n' ',' | sed 's/,$//'; }
+	printf '{"waiting":[%s],"failed":[%s],"running":%s}\n' "$(j "$LIST")" "$(j "$FAILED")" \
+		"$([ -d "$LOCK" ] && echo true || echo false)"
+	;;
+*)
+	echo "usage: packages save|reinstall|status" >&2
+	exit 2
+	;;
+esac

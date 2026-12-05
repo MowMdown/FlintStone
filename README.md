@@ -12,6 +12,11 @@ sqm-scripts: the same CAKE shaping, plus small-packet traffic first and
 optional Gaming first / Video calls first (rules in
 `build/files/usr/share/flintstone/qos/`).
 
+Packages added on the router (apk add, netui add-ons) are lost when a new
+image is flashed: FlintStone lists them before the upgrade and installs them
+again once the router is back online (System › OS images shows progress).
+Packages you always want belong in the image instead (EXTRA_PACKAGES).
+
 Network Boot (Settings › Networks) serves netboot.xyz to LAN computers that
 boot from the network (PXE): BIOS, UEFI and UEFI on ARM. The build downloads
 the loaders from netboot.xyz's GitHub release and checks their checksums.

@@ -127,6 +127,21 @@ export function ImagesCard() {
           </div>
         </Modal>
       )}
+      {s?.packages && (s.packages.waiting.length > 0 || s.packages.failed.length > 0) && (
+        <div class="mt-3">
+          {s.packages.waiting.length > 0 ? (
+            <Banner tone="accent" role="status">
+              Putting back packages added before the upgrade: {s.packages.waiting.join(', ')}.{' '}
+              {s.packages.running ? 'Installing…' : 'Waits for the internet.'}
+            </Banner>
+          ) : (
+            <Banner tone="warn" role="status">
+              Could not put back after the upgrade: {s.packages.failed.join(', ')}. Install them again from Add-ons or
+              with apk.
+            </Banner>
+          )}
+        </div>
+      )}
       {flashing && (
         <BusyOverlay label="Rolling back" title="Rolling back…" timedOut={flashing === 'timeout'}>
           {flashing === 'timeout'

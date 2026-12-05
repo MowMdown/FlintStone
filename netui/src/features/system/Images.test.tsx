@@ -55,4 +55,16 @@ describe('OS images (FlintStone)', () => {
     expect(within(card).queryByRole('button', { name: 'Roll back' })).toBeNull();
     expect(screen.queryByText(/New firmware installed/)).toBeNull();
   });
+
+  it('shows packages being put back after an upgrade, and those that failed', async () => {
+    seedImages(router, { packages: { waiting: ['iperf3', 'adblock-fast'], failed: [], running: true } });
+    renderApp('#/settings/system');
+    expect((await screen.findByText(/Putting back packages added before the upgrade: iperf3, adblock-fast/)).textContent).toMatch(/Installing/);
+  });
+
+  it('lists packages that could not be put back', async () => {
+    seedImages(router, { packages: { waiting: [], failed: ['broken-pkg'], running: false } });
+    renderApp('#/settings/system');
+    await screen.findByText(/Could not put back after the upgrade: broken-pkg/);
+  });
 });

@@ -18,6 +18,8 @@ export interface ImagesStatus {
   previous: StoredImage | null;
   /** After an upgrade, until Keep: seconds before it rolls back (null: countdown not started yet). */
   pending: { seconds_left: number | null } | null;
+  /** Packages added before the last upgrade, being put back after it. */
+  packages?: { waiting: string[]; failed: string[]; running: boolean } | null;
 }
 
 export const imagesKey = ['flintstone.images', 'status'] as const;
