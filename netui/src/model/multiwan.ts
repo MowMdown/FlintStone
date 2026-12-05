@@ -286,6 +286,8 @@ export function removeMultiWanOps(ctx: {
   // Devices pinned to a WAN (model/wanChoice.ts) go back to automatic: a
   // "WAN2 only" device would otherwise have no internet at all.
   for (const r of sectionsOfType(mwan3, 'rule')) if (r['.name'].startsWith('fs_dev_')) ops.push({ op: 'delete', config: 'mwan3', section: r['.name'] });
+  // And their IPv6 blocks (fs_dev6_, wanChoice.ts) go with them.
+  for (const r of sectionsOfType(firewall, 'rule')) if (r['.name'].startsWith('fs_dev6_')) ops.push({ op: 'delete', config: 'firewall', section: r['.name'] });
   return ops;
 }
 

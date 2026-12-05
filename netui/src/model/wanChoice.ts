@@ -6,7 +6,12 @@
 // ahead of every other rule (the stock https and default rules): any other
 // rule in front of one of ours is moved behind them (deleted and added again).
 // A device without a reservation gets one for its current address.
-// IPv6 traffic keeps following the default rules.
+//
+// IPv6 only runs over WAN1, and mwan3's rules here match IPv4 addresses, so a
+// device sent to WAN2 first would still reach the internet over IPv6 through
+// WAN1. For those, a firewall rule fs_dev6_<mac> rejects its IPv6 traffic to
+// the internet (by MAC): it falls back to IPv4, which follows its WAN. Its
+// IPv6 on the local network is untouched.
 
 import type { UciConfig } from '../api/types';
 import { diffSection, sectionsOfType, str, type UciOp } from '../api/uci';
@@ -24,6 +29,38 @@ export const WAN_CHOICES: Record<WanChoice, { label: string; hint: string; polic
 
 const PREFIX = 'fs_dev_';
 export const ruleName = (mac: string) => PREFIX + mac.toLowerCase().replace(/[^0-9a-f]/g, '');
+const V6_PREFIX = 'fs_dev6_';
+/** The firewall rule that keeps a device sent to WAN2 off IPv6 to the internet. */
+export const v6RuleName = (mac: string) => V6_PREFIX + mac.toLowerCase().replace(/[^0-9a-f]/g, '');
+
+/** Choices that put WAN2 first: IPv6 (WAN1 only) would bypass them. */
+export const blocksIpv6 = (choice: WanChoice) => choice === 'wan2' || choice === 'wan2_only';
+
+function v6Ops(choice: WanChoice, mac: string, fw: UciConfig | undefined): UciOp[] {
+  if (!fw) return [];
+  const name = v6RuleName(mac);
+  const have = fw[name];
+  if (!blocksIpv6(choice)) return have ? [{ op: 'delete', config: 'firewall', section: name }] : [];
+  const dest = sectionsOfType(fw, 'zone').find((z) => str(z.name) === 'wan') ? 'wan' : undefined;
+  if (!dest) return [];
+  const values = {
+    name: `FlintStone: ${mac.toUpperCase()} uses WAN2, IPv4 only`,
+    src: '*',
+    dest,
+    family: 'ipv6',
+    src_mac: mac.toUpperCase(),
+    proto: 'all',
+    target: 'REJECT',
+  };
+  return have ? diffSection('firewall', name, have, values) : [{ op: 'add', config: 'firewall', type: 'rule', name, values }];
+}
+
+/** Rules that keep devices off IPv6 for their WAN (removed with WAN2). */
+export function v6RuleSections(fw: UciConfig): string[] {
+  return sectionsOfType(fw, 'rule')
+    .map((r) => r['.name'])
+    .filter((n) => n.startsWith(V6_PREFIX));
+}
 
 export interface DeviceWan {
   choice: WanChoice;
@@ -83,12 +120,13 @@ function keepOursFirst(mwan3: UciConfig, adding: boolean): UciOp[] {
 
 /**
  * Ops to give the device `choice`: its rule (added, changed or removed),
- * a reservation for the address it matches, and the rule order.
+ * a reservation for the address it matches, the rule order, and (with `fw`)
+ * its IPv6 block when WAN2 comes first.
  */
-export function wanChoiceOps(choice: WanChoice, c: Client, mwan3: UciConfig, dhcp: UciConfig): UciOp[] {
+export function wanChoiceOps(choice: WanChoice, c: Client, mwan3: UciConfig, dhcp: UciConfig, fw?: UciConfig): UciOp[] {
   const name = ruleName(c.mac);
   const rule = mwan3[name];
-  if (choice === 'auto') return rule ? [{ op: 'delete', config: 'mwan3', section: name }] : [];
+  if (choice === 'auto') return [...(rule ? [{ op: 'delete' as const, config: 'mwan3' as const, section: name }] : []), ...v6Ops(choice, c.mac, fw)];
   const ip = wanAddress(c)!;
   const ops: UciOp[] = [];
 
@@ -100,6 +138,7 @@ export function wanChoiceOps(choice: WanChoice, c: Client, mwan3: UciConfig, dhc
   if (rule) ops.push(...diffSection('mwan3', name, rule, ruleValues(choice, ip)));
   else ops.push({ op: 'add', config: 'mwan3', type: 'rule', name, values: ruleValues(choice, ip) });
   ops.push(...keepOursFirst(mwan3, !rule));
+  ops.push(...v6Ops(choice, c.mac, fw));
   return ops;
 }
 

@@ -40,11 +40,13 @@ describe('a device’s internet connection (FlintStone multi-WAN)', () => {
     const drawer = await openSettings();
     const section = (await within(drawer).findByText('Internet connection')).closest('section, div')!.parentElement! as HTMLElement;
     fireEvent.click(within(section).getByRole('radio', { name: /WAN2 only/ }));
+    expect(within(section).getByText(/IPv6 to the internet is off for this device/)).toBeTruthy();
     fireEvent.click(within(section).getByRole('button', { name: 'Apply' }));
     await applyReviewed();
     const rule = router.configs.mwan3!.fs_dev_daa119000111;
     expect(rule).toMatchObject({ '.type': 'rule', src_ip: '10.231.1.192', use_policy: 'wanb_only' });
     const hosts = Object.values(router.configs.dhcp!).filter((s) => s['.type'] === 'host');
     expect(hosts).toContainEqual(expect.objectContaining({ mac: [UNNAMED], ip: '10.231.1.192' }));
+    expect(router.configs.firewall!.fs_dev6_daa119000111).toMatchObject({ family: 'ipv6', src_mac: UNNAMED, target: 'REJECT' });
   });
 });
