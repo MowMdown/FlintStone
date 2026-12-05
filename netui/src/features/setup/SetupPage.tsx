@@ -10,6 +10,8 @@ import {
   browserCountry,
   browserZone,
   setupWifiOps,
+  setupNetwork,
+  removeSetupWifiOps,
   validateRootPassword,
   validateSetupWifi,
   type SetupWifi,
@@ -109,9 +111,24 @@ export function SetupPage() {
                 The router password was not set: {done.pwError}. Set it under Settings → System.
               </Banner>
             )}
-            <Link href="/" class="text-accent hover:underline">
-              Go to the Dashboard
-            </Link>
+            {setupNetwork(wireless.data) ? (
+              <div class="w-full space-y-2 border-t border-line pt-3">
+                <p class="text-sm">
+                  Join “{done.ssid}” on this device first, then finish: “{setupNetwork(wireless.data)}” turns off.
+                </p>
+                <Button
+                  variant="primary"
+                  disabled={apply.busy}
+                  onClick={() => void apply.start(removeSetupWifiOps(wireless.data!), { returnTo: '/' })}
+                >
+                  Finish Setup
+                </Button>
+              </div>
+            ) : (
+              <Link href="/" class="text-accent hover:underline">
+                Go to the Dashboard
+              </Link>
+            )}
           </div>
         </Card>
       </Page>

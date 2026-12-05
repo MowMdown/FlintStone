@@ -229,6 +229,29 @@ for i in \$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\
 done
 uci commit wireless
 WIFI
+	else
+		# No WiFi in the build: an open setup network until netui's setup is
+		# done (it then removes wireless.fs_setup; so does the next boot).
+		cat <<SETUP
+[ -s /etc/config/wireless ] || wifi config >/dev/null 2>&1
+radio=
+for r in \$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device\$/\1/p'); do
+	[ -n "\$radio" ] || radio=\$r
+	[ "\$(uci -q get wireless.\$r.band)" = 2g ] && { radio=\$r; break; }
+done
+if [ -n "\$radio" ]; then
+	mac=\$(cat /sys/class/net/eth0/address 2>/dev/null | tr -d ':' | tr a-f A-F)
+	uci set wireless.\$radio.disabled=0
+	uci set wireless.\$radio.country=$(q "${COUNTRY:-US}")
+	uci set wireless.fs_setup=wifi-iface
+	uci set wireless.fs_setup.device=\$radio
+	uci set wireless.fs_setup.mode=ap
+	uci set wireless.fs_setup.network=lan
+	uci set wireless.fs_setup.ssid="FlintStone-Setup-\${mac#????????}"
+	uci set wireless.fs_setup.encryption=none
+	uci commit wireless
+fi
+SETUP
 	fi
 	if [ -n "${ROUTER_PASSWORD:-}" ]; then
 		[ "${#ROUTER_PASSWORD}" -ge 8 ] || die "ROUTER_PASSWORD must be at least 8 characters"

@@ -62,4 +62,34 @@ describe('first-run setup', () => {
     expect(await screen.findByText(/Your WiFi “Home” is ready/)).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Join Home' })).toBeTruthy();
   });
+
+  it('FlintStone: opens itself over the setup network, and Finish turns that network off', async () => {
+    sessionStorage.clear();
+    const w = router.configs.wireless!;
+    const radio = Object.values(w).find((x) => x['.type'] === 'wifi-device')!['.name'];
+    w.fs_setup = { '.name': 'fs_setup', '.type': 'wifi-iface', '.anonymous': false, '.index': 99, device: radio, mode: 'ap', network: 'lan', ssid: 'FlintStone-Setup-A1B2', encryption: 'none' } as never;
+    renderApp('#/');
+    const main = document.body;
+    await screen.findByLabelText('WiFi name');
+    type(main, 'WiFi name', 'Home');
+    type(main, 'WiFi password', 'correct horse');
+    await waitFor(() =>
+      expect(within(main).getByLabelText('Country').querySelectorAll('option').length).toBeGreaterThan(5),
+    );
+    pick(main, 'Country', 'US');
+    next();
+    await screen.findByLabelText('Connection type');
+    next();
+    next();
+    next();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await applyReviewed();
+    expect(router.configs.wireless!.fs_setup).toBeTruthy();
+    await screen.findByText(/Your WiFi “Home” is ready/);
+    expect(screen.getByText(/FlintStone-Setup-A1B2/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish Setup' }));
+    await applyReviewed();
+    await waitFor(() => expect(router.configs.wireless!.fs_setup).toBeUndefined());
+  });
 });
+

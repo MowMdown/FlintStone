@@ -10,9 +10,17 @@ import { bool, sectionsOfType, str, type UciOp } from '../api/uci';
 import type { Timezone } from './system';
 import { isPlaceholderIface } from './wifi';
 
+/**
+ * FlintStone: a fresh install without a WiFi name in its build broadcasts an
+ * open "FlintStone-Setup-XXXX" network (this section) so setup works over
+ * WiFi. The wizard leaves it alone until the new WiFi is joined; Finish (or
+ * the next boot after setup) removes it.
+ */
+export const SETUP_IFACE = 'fs_setup';
+
 /** WiFi as a fresh install leaves it: networks named OpenWrt, open, disabled. */
 export function isFreshWifi(wireless: UciConfig): boolean {
-  const ifaces = sectionsOfType(wireless, 'wifi-iface');
+  const ifaces = sectionsOfType(wireless, 'wifi-iface').filter((s) => s['.name'] !== SETUP_IFACE);
   return (
     ifaces.length > 0 &&
     ifaces.every((s) => {
@@ -54,7 +62,7 @@ export function setupWifiOps(d: SetupWifi, wireless: UciConfig): UciOp[] {
       ops.push({ op: 'unset', config: 'wireless', section: r['.name'], options: ['disabled'] });
   }
   for (const s of sectionsOfType(wireless, 'wifi-iface')) {
-    if ((str(s.mode) ?? 'ap') !== 'ap') continue;
+    if ((str(s.mode) ?? 'ap') !== 'ap' || s['.name'] === SETUP_IFACE) continue;
     const values: Record<string, UciValue> = { ssid: d.ssid.trim(), encryption: 'sae-mixed', key: d.password };
     ops.push({ op: 'set', config: 'wireless', section: s['.name'], values });
     if (s.disabled !== undefined)
@@ -99,4 +107,14 @@ export function validateRootPassword(pw: string, again: string): string | undefi
   if (pw.length < 8) return 'Use at least 8 characters.';
   if (pw !== again) return 'The passwords do not match.';
   return undefined;
+}
+
+/** The setup network's name, while it is there. */
+export function setupNetwork(wireless: UciConfig | undefined): string | undefined {
+  return wireless?.[SETUP_IFACE] ? (str(wireless[SETUP_IFACE].ssid) ?? SETUP_IFACE) : undefined;
+}
+
+/** Remove the setup network (once the new WiFi is joined). */
+export function removeSetupWifiOps(wireless: UciConfig): UciOp[] {
+  return wireless[SETUP_IFACE] ? [{ op: 'delete', config: 'wireless', section: SETUP_IFACE }] : [];
 }

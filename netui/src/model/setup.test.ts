@@ -6,6 +6,9 @@ import { FakeRouter, stageOn } from '../../test/fakeRouter';
 import type { UciConfig } from '../api/types';
 import { normalizeTimezones } from './system';
 import {
+  SETUP_IFACE,
+  removeSetupWifiOps,
+  setupNetwork,
   browserCountry,
   browserZone,
   isFreshWifi,
@@ -64,4 +67,20 @@ describe('first-run setup', () => {
     expect(browserZone(zones, 'Asia/Calcutta')).toBe('Asia/Kolkata');
     expect(browserZone(zones, 'Europe/Kiev')).toBe('Europe/Kyiv');
   });
+
+  it('FlintStone: ignores the open setup network, and Finish removes it', () => {
+    const w = freshWifi();
+    const radio = Object.values(w).find((x) => x['.type'] === 'wifi-device')!['.name'];
+    w[SETUP_IFACE] = { '.name': SETUP_IFACE, '.type': 'wifi-iface', '.anonymous': false, '.index': 99, device: radio, mode: 'ap', network: 'lan', ssid: 'FlintStone-Setup-A1B2', encryption: 'none' } as never;
+    w[radio]!.disabled = '0';
+    expect(isFreshWifi(w)).toBe(true);
+    expect(setupNetwork(w)).toBe('FlintStone-Setup-A1B2');
+    const ops = setupWifiOps({ ssid: 'Home', password: 'correct horse', country: 'US' }, w);
+    expect(ops.some((o) => 'section' in o && o.section === SETUP_IFACE)).toBe(false);
+    const r = new FakeRouter({ wireless: w });
+    stageOn(r, removeSetupWifiOps(w));
+    expect(r.current('wireless')![SETUP_IFACE]).toBeUndefined();
+    expect(removeSetupWifiOps(freshWifi())).toEqual([]);
+  });
 });
+
