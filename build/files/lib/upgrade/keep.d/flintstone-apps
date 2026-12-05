@@ -2,3 +2,6 @@
 # data are kept over upgrades by /lib/upgrade/flintstone.sh.
 /opt/adguardhome/AdGuardHome.yaml
 /etc/tailscale/
+# FlintStone's own state: installed marker, access point mode's saved router
+# settings, packages to put back.
+/etc/flintstone/

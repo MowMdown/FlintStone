@@ -1,5 +1,7 @@
 #!/bin/sh
-# First boot only. Name the router; everything else is stock OpenWrt.
+# First install only: uci-defaults also run after every firmware upgrade, when
+# the router's own settings were kept, and must not overwrite them.
+[ -f /etc/flintstone/installed ] && exit 0
 uci -q batch <<UCI
 set system.@system[0].hostname='FlintStone'
 commit system

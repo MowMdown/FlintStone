@@ -21,6 +21,8 @@ import { formatBytes, formatDuration } from '../../lib/format';
 import { useDraft } from '../../lib/useDraft';
 import { Modal } from '../../components/overlay';
 import { FirmwarePanel } from '../../components/FirmwarePanel';
+import { useImages } from '../../api/images';
+import { FlintStoneFirmware } from './FsUpdate';
 import { IconPower } from '../../components/icons';
 import { Banner, Button, Card, Detail, Field, LoadError, Meter, Page, Spinner, ToggleRow } from '../../components/ui';
 import { rebootAndWait, rebootDeps, waitForRestart, type RebootPhase } from './reboot';
@@ -236,9 +238,12 @@ function FirmwareCard() {
   };
   const fw = useFirmware(undefined, restart);
   const [uploading, setUploading] = useState(false);
+  // FlintStone: updates come from the builder's GitHub releases. owut's online
+  // upgrade would install plain OpenWrt, without FlintStone.
+  const flintstone = useImages().status.data?.running.flintstone;
   return (
     <Card title="Firmware">
-      <FirmwarePanel fw={fw} what="router" fullscreen />
+      {flintstone ? <FlintStoneFirmware release={flintstone} /> : <FirmwarePanel fw={fw} what="router" fullscreen />}
       {!getSession()?.readOnly && (
         <p class="mt-3 border-t border-line pt-3 text-xs text-muted">
           Have an image file?{' '}

@@ -1,0 +1,106 @@
+#!/bin/sh
+# FlintStone updates from GitHub releases, published by flintstone-build
+# (PUBLISH_REPO). /etc/flintstone_build names this build and where to look.
+#
+#   update check     newest release for this router's target (flint2, vm),
+#                    saved in $T/latest.json and printed
+#   update install   download it, check its sha256, install it with
+#                    sysupgrade, keeping settings (the upgrade hook stores the
+#                    image for rollback). Run detached: the router restarts.
+#   update status    JSON: this build, the last check, what install is doing
+
+BUILD=${FLINTSTONE_BUILD:-/etc/flintstone_build}
+T=${FLINTSTONE_TMP:-/tmp}/flintstone-update
+API=${FLINTSTONE_API:-https://api.github.com}
+SYSUPGRADE=${FLINTSTONE_SYSUPGRADE:-sysupgrade}
+
+field() { sed -n "s/^$1=//p" "$BUILD" 2>/dev/null | head -n1; }
+TAG=$(field TAG)
+TARGET=$(field TARGET)
+REPO=$(field REPO)
+clean() { printf '%s' "$1" | tr -d '"\\\000-\037'; }
+stamp() { printf '%s' "$1" | sed -n 's/.*-\([0-9]\{8\}-[0-9]\{6\}\)$/\1/p'; }
+state() { mkdir -p "$T"; printf '%s' "$1" >"$T/state"; }
+fail() { state "error:$(clean "$1")"; logger -t flintstone-update "$1" 2>/dev/null; echo "$1" >&2; exit 1; }
+
+check() {
+	[ -d "$T/lock" ] || rm -f "$T/state"
+	[ -n "$REPO" ] && [ -n "$TARGET" ] || fail "no update repository in this build (UPDATE_REPO)"
+	mkdir -p "$T"
+	curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' \
+		"$API/repos/$REPO/releases?per_page=30" >"$T/releases.json" ||
+		fail "cannot reach GitHub ($REPO)"
+	want=sysupgrade.bin
+	[ "$TARGET" = vm ] && want=combined-efi.img.gz
+	i=0
+	while [ "$i" -lt 30 ]; do
+		tag=$(jsonfilter -i "$T/releases.json" -e "@[$i].tag_name" 2>/dev/null) || break
+		[ -n "$tag" ] || break
+		case "$tag" in "$TARGET"-*) ;; *) i=$((i + 1)); continue ;; esac
+		[ "$(jsonfilter -i "$T/releases.json" -e "@[$i].prerelease")" = true ] && { i=$((i + 1)); continue; }
+		img= img_url= size= sums_url=
+		j=0
+		while name=$(jsonfilter -i "$T/releases.json" -e "@[$i].assets[$j].name" 2>/dev/null) && [ -n "$name" ]; do
+			url=$(jsonfilter -i "$T/releases.json" -e "@[$i].assets[$j].browser_download_url")
+			case "$name" in
+			*"$want") img=$name img_url=$url size=$(jsonfilter -i "$T/releases.json" -e "@[$i].assets[$j].size") ;;
+			sha256sums) sums_url=$url ;;
+			esac
+			j=$((j + 1))
+		done
+		if [ -n "$img_url" ] && [ -n "$sums_url" ]; then
+			newer=false
+			[ "$tag" != "$TAG" ] && [ "$(stamp "$tag")" \> "$(stamp "$TAG")" ] && newer=true
+			name=$(jsonfilter -i "$T/releases.json" -e "@[$i].name")
+			published=$(jsonfilter -i "$T/releases.json" -e "@[$i].published_at")
+			printf '{"tag":"%s","name":"%s","published":"%s","image":"%s","image_url":"%s","sums_url":"%s","size":%s,"newer":%s,"checked":%s}\n' \
+				"$(clean "$tag")" "$(clean "$name")" "$(clean "$published")" "$(clean "$img")" "$(clean "$img_url")" \
+				"$(clean "$sums_url")" "${size:-0}" "$newer" "$(date +%s)" >"$T/latest.json"
+			rm -f "$T/releases.json"
+			cat "$T/latest.json"
+			return 0
+		fi
+		i=$((i + 1))
+	done
+	rm -f "$T/releases.json"
+	printf '{"tag":null,"newer":false,"checked":%s}\n' "$(date +%s)" >"$T/latest.json"
+	cat "$T/latest.json"
+}
+
+install() {
+	mkdir -p "$T"
+	mkdir "$T/lock" 2>/dev/null || exit 0
+	trap 'rmdir "$T/lock" 2>/dev/null' EXIT
+	check >/dev/null || exit 1
+	[ "$(jsonfilter -i "$T/latest.json" -e '@.newer')" = true ] || fail "no newer build to install"
+	img=$(jsonfilter -i "$T/latest.json" -e '@.image')
+	state downloading
+	curl -fsSL --max-time 1800 -o "$T/image" "$(jsonfilter -i "$T/latest.json" -e '@.image_url')" ||
+		fail "the download failed"
+	curl -fsSL --max-time 60 -o "$T/sha256sums" "$(jsonfilter -i "$T/latest.json" -e '@.sums_url')" ||
+		fail "the checksum download failed"
+	want=$(awk -v f="$img" '$2 == f || $2 == "*" f {print $1}' "$T/sha256sums")
+	got=$(sha256sum "$T/image" | cut -d' ' -f1)
+	[ -n "$want" ] && [ "$want" = "$got" ] || { rm -f "$T/image"; fail "the image's checksum does not match: not installed"; }
+	"$SYSUPGRADE" -T "$T/image" >/dev/null 2>&1 || { rm -f "$T/image"; fail "this image is not for this router: not installed"; }
+	state installing
+	logger -t flintstone-update "installing $(jsonfilter -i "$T/latest.json" -e '@.tag')" 2>/dev/null
+	"$SYSUPGRADE" "$T/image"
+}
+
+status() {
+	s=$(cat "$T/state" 2>/dev/null)
+	err=null
+	case "$s" in error:*) err="\"${s#error:}\"" s=error ;; esac
+	[ -d "$T/lock" ] || [ "$s" = error ] || s=idle
+	latest=$(cat "$T/latest.json" 2>/dev/null)
+	printf '{"tag":"%s","target":"%s","repo":"%s","latest":%s,"state":"%s","error":%s}\n' \
+		"$(clean "$TAG")" "$(clean "$TARGET")" "$(clean "$REPO")" "${latest:-null}" "${s:-idle}" "$err"
+}
+
+case "$1" in
+check) check ;;
+install) install ;;
+status) status ;;
+*) echo "usage: update check|install|status" >&2; exit 2 ;;
+esac

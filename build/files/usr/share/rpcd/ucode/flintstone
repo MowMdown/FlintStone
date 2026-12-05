@@ -123,7 +123,36 @@ function images_status() {
 const NETBOOT = '/usr/share/flintstone/netboot';
 const NETBOOT_FILES = [ 'netboot.xyz.kpxe', 'netboot.xyz.efi', 'netboot.xyz-arm64.efi' ];
 
+// Updates from GitHub releases (/usr/libexec/flintstone/update).
+const UPDATE = '/usr/libexec/flintstone/update';
+
+function update_json(arg) {
+	const p = popen(`${UPDATE} ${arg} 2>&1`);
+	if (!p)
+		return { error: 'cannot run the updater' };
+	const out = trim(p.read('all') ?? '');
+	const code = p.close();
+	let j = null;
+	try {
+		j = length(out) ? json(out) : null;
+	}
+	catch (e) {
+		j = null;
+	}
+	return code == 0 && j ? j : { error: out || `failed (${code})` };
+}
+
 return {
+	'flintstone.update': {
+		status: { call: () => update_json('status') },
+		check: { call: () => update_json('check') },
+		install: {
+			call: function() {
+				system(`${UPDATE} install </dev/null >/dev/null 2>&1 &`);
+				return { result: true };
+			}
+		},
+	},
 	'flintstone.netboot': {
 		status: {
 			call: () => ({ dir: NETBOOT, files: filter(NETBOOT_FILES, (f) => access(`${NETBOOT}/${f}`)) })

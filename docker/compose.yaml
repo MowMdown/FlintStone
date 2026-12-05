@@ -63,6 +63,16 @@ services:
       TAILSCALE_TRACK: "stable"        # stable or unstable
       NETBOOTXYZ_VERSION: "latest"     # netboot.xyz release, e.g. 2.0.88
 
+      # --- Updates over GitHub ----------------------------------------------
+      # Publish this build as a release in your (public) repo; routers with a
+      # build that names the repo find it in System › Firmware. A public build
+      # must not contain passwords: leave ROUTER_PASSWORD and WIFI_KEY empty
+      # (updates keep the router's settings). GITHUB_TOKEN goes in .env: a
+      # fine-grained token with "Contents: read and write" on that repo only.
+      PUBLISH_REPO: ""                 # e.g. MowMdown/FlintStone
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      UPDATE_REPO: ""                  # where routers look (default PUBLISH_REPO)
+
   # Test VM (x86-64) for Unraid's VMs; see docs/vm.md.
   #   docker compose run --rm flintstone-vm
   # Output: ./out/<version>-vm/*-squashfs-combined-efi.img.gz

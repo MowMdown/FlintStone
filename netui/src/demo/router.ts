@@ -61,6 +61,16 @@ import adblockOff from '../../test/fixtures/ubus/bench-v2/netui.services.adblock
 import tailscaleFixture from '../../test/fixtures/ubus/dl-wrx36/plain/tailscale.status.json';
 
 /** FlintStone mode in the demo; a reload starts over in router mode. */
+// FlintStone: firmware updates from GitHub (demo).
+const demoUpdate: { tag: string; target: string; repo: string; latest: unknown; state: string; error: null } = {
+  tag: 'flint2-25.12.6-20261205-120000',
+  target: 'flint2',
+  repo: 'MowMdown/FlintStone',
+  latest: null,
+  state: 'idle',
+  error: null,
+};
+
 let demoMode: { mode: 'router' | 'ap'; pending: number | null; router_ip: string | null } = { mode: 'router', pending: null, router_ip: null };
 import mwanFixture from '../../test/fixtures/ubus/bench-v2/gateway.mwan3.status.json';
 
@@ -1232,6 +1242,12 @@ export class DemoRouter {
       }),
       'flintstone.images.confirm': () => ({ result: true }),
       'flintstone.images.rollback': () => ({ error: 'Rolling back is not available in the demo.' }),
+      'flintstone.update.status': () => structuredClone(demoUpdate),
+      'flintstone.update.check': () => {
+        demoUpdate.latest = { tag: 'flint2-25.12.6-20261206-080000', name: 'FlintStone flint2', image: 'openwrt-25.12.6-mediatek-filogic-glinet_gl-mt6000-squashfs-sysupgrade.bin', size: 31_000_000, newer: true, checked: Math.floor(Date.now() / 1000) };
+        return structuredClone(demoUpdate.latest);
+      },
+      'flintstone.update.install': () => ({ error: 'Installing firmware is not part of the demo.' }),
       'flintstone.netboot.status': () => ({ dir: '/usr/share/flintstone/netboot', files: ['netboot.xyz.kpxe', 'netboot.xyz.efi', 'netboot.xyz-arm64.efi'] }),
       'flintstone.adguard.status': () => ({ installed: true, running: true, config: '/etc/adguardhome.yaml', web_port: 3000, dns_port: 53 }),
       'flintstone.mode.status': () => ({ ...demoMode, now: Math.floor(Date.now() / 1000) }),

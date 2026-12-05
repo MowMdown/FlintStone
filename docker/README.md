@@ -37,6 +37,9 @@ All settings are optional; `--help` lists them:
 | `AGH_VERSION` | latest | AdGuard Home release, e.g. `v1.0.1` |
 | `TAILSCALE_TRACK` | `stable` | or `unstable` |
 | `NETBOOTXYZ_VERSION` | latest | netboot.xyz release for network boot, e.g. `2.0.88` |
+| `PUBLISH_REPO` | — | `owner/repo`: publish the build as a GitHub release for routers to update from; no passwords allowed |
+| `GITHUB_TOKEN` | — | creates the release (fine-grained, Contents read/write on that repo); not put in the image |
+| `UPDATE_REPO` | `PUBLISH_REPO` | where the router looks for updates |
 
 AdGuard Home and Tailscale are downloaded from their own releases (checksums
 checked) into `/opt` on the router: they update themselves and survive

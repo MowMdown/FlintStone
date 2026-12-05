@@ -1,0 +1,146 @@
+// FlintStone: the Firmware card's updates. New builds come from the GitHub
+// repository the builder publishes to; installing one keeps settings and
+// stores the running image for rollback (System › OS images).
+
+import { useEffect, useState } from 'preact/hooks';
+import { useUpdate } from '../../api/fsUpdate';
+import { getSession } from '../../api/ubus';
+import { Modal } from '../../components/overlay';
+import { Banner, Button, Detail } from '../../components/ui';
+import { BusyOverlay } from './BusyOverlay';
+import { rebootDeps, waitForRestart } from './reboot';
+
+/** Download, flash and first boot. */
+const UPDATE_WAIT_MS = 10 * 60_000;
+
+/** "flint2-25.12.6-20261206-080000" -> "Dec 6, 2026, 8:00 AM" (UTC stamp in the tag). */
+export function buildTime(tag: string | null | undefined): string | undefined {
+  const m = /(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(tag ?? '');
+  if (!m) return undefined;
+  const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!));
+  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function FlintStoneFirmware({ release }: { release: string }) {
+  const { status, check, install } = useUpdate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [flashing, setFlashing] = useState<null | 'waiting' | 'timeout'>(null);
+  const u = status.data;
+  const admin = !getSession()?.readOnly;
+
+  // Once the image is checked and flashing starts, wait for the router to come back.
+  useEffect(() => {
+    if (u?.state !== 'installing' || flashing) return;
+    setFlashing('waiting');
+    void waitForRestart(rebootDeps, () => {}, UPDATE_WAIT_MS).then((r) => {
+      if (r === 'timeout') setFlashing('timeout');
+      else location.reload();
+    });
+  }, [u?.state, flashing]);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const latest = u?.latest;
+  const newer = latest?.newer && latest.tag ? latest : null;
+  const downloading = u?.state === 'downloading';
+
+  return (
+    <div class="space-y-3">
+      <Detail
+        rows={[
+          ['Running', release],
+          ['Build', buildTime(u?.tag) ?? '—'],
+          ['Updates from', u?.repo ? <a class="text-accent hover:underline" href={`https://github.com/${u.repo}/releases`} target="_blank" rel="noreferrer">github.com/{u.repo}</a> : 'Not set'],
+        ]}
+      />
+      {u && !u.repo && (
+        <p class="text-xs text-muted">
+          This build has no update source. Build with PUBLISH_REPO (or UPDATE_REPO) set, install that build once, and
+          later builds show up here.
+        </p>
+      )}
+      {u?.repo && (
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm">
+            {downloading
+              ? 'Downloading the update…'
+              : newer
+                ? `New build: ${buildTime(newer.tag) ?? newer.tag}${newer.size ? ` (${(newer.size / 1e6).toFixed(0)} MB)` : ''}`
+                : latest
+                  ? 'This is the newest build.'
+                  : 'Not checked yet.'}
+            {latest?.checked && !downloading ? (
+              <span class="block text-xs text-muted">Checked {new Date(latest.checked * 1000).toLocaleString()}</span>
+            ) : null}
+          </p>
+          {admin && (
+            <div class="flex gap-2">
+              <Button disabled={busy || downloading} onClick={() => void run(check)}>
+                Check for Updates
+              </Button>
+              {newer && (
+                <Button variant="primary" disabled={busy || downloading} onClick={() => setAsking(true)}>
+                  Install Update
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {(error ?? u?.error) && <Banner tone="bad" role="alert">{error ?? u?.error}</Banner>}
+      {asking && newer && (
+        <Modal
+          title="Install the update?"
+          onClose={() => setAsking(false)}
+          footer={
+            <>
+              <Button onClick={() => setAsking(false)}>Cancel</Button>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await install();
+                    setAsking(false);
+                  })
+                }
+              >
+                Install and Restart
+              </Button>
+            </>
+          }
+        >
+          <div class="space-y-2">
+            <p>
+              The router downloads the build from {buildTime(newer.tag) ?? newer.tag}, checks it, installs it and restarts
+              (a few minutes, the internet drops meanwhile).
+            </p>
+            <p class="text-muted">
+              Settings and added packages are kept. The build running now is kept for rollback, and the update rolls back by
+              itself unless you keep it within 15 minutes.
+            </p>
+          </div>
+        </Modal>
+      )}
+      {flashing && (
+        <BusyOverlay label="Updating" title="Installing the update…" timedOut={flashing === 'timeout'}>
+          {flashing === 'timeout'
+            ? 'The router has not come back yet. Give it another minute, then reload this page.'
+            : 'The router is installing the new build and restarting. This page reconnects when it is back.'}
+        </BusyOverlay>
+      )}
+    </div>
+  );
+}

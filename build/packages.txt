@@ -41,3 +41,4 @@ librespeed-cli
 owut
 etherwake
 mwan3        # dual WAN: failover/load balancing over a port, WiFi repeater or USB
+curl         # FlintStone updates from GitHub releases

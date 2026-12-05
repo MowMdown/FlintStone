@@ -12,6 +12,13 @@ sqm-scripts: the same CAKE shaping, plus small-packet traffic first and
 optional Gaming first / Video calls first (rules in
 `build/files/usr/share/flintstone/qos/`).
 
+Updates: build with PUBLISH_REPO set and the builder publishes the image as
+a GitHub release; System › Firmware on the router checks that repo, installs
+the newest build for its hardware (checksum checked, settings kept) and keeps
+the one it replaces for rollback. Published builds are public: they never
+contain passwords, and a build's own settings (LAN address, WiFi, hostname)
+only apply to a fresh install, never over an existing router's settings.
+
 Packages added on the router (apk add, netui add-ons) are lost when a new
 image is flashed: FlintStone lists them before the upgrade and installs them
 again once the router is back online (System › OS images shows progress).

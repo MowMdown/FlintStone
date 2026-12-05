@@ -3,6 +3,7 @@ import { usePackages } from '../api/packages';
 import type { AddonKey } from '../api/types';
 import { getSession } from '../api/ubus';
 import { ADDONS } from '../model/addons';
+import { useImages } from '../api/images';
 import { AddonDialog } from './AddonDialog';
 import { Button, Pill, Spinner } from './ui';
 
@@ -15,6 +16,7 @@ const KEEP: AddonKey[] = ['mesh', 'https'];
  */
 export function AddonsList({ mac, where, only }: { mac?: string; where?: string; only?: AddonKey[] }) {
   const status = usePackages(mac);
+  const flintstone = !!useImages().status.data?.running.flintstone;
   const [open, setOpen] = useState<{ addon: AddonKey; action: 'install' | 'remove' } | null>(null);
   const readOnly = !!getSession()?.readOnly;
   if (status.error)
@@ -26,7 +28,11 @@ export function AddonsList({ mac, where, only }: { mac?: string; where?: string;
       </p>
     );
   if (!status.data) return <Spinner />;
-  const keys = (only ?? (Object.keys(ADDONS) as AddonKey[])).filter((k) => status.data!.addons[k]);
+  // FlintStone (this router, not an access point): firmware updates come from
+  // its own builds and Smart Queues from qosify, so owut and sqm-scripts are
+  // not offered.
+  const hidden: AddonKey[] = flintstone && !mac ? ['firmware', 'sqm'] : [];
+  const keys = (only ?? (Object.keys(ADDONS) as AddonKey[])).filter((k) => status.data!.addons[k] && !hidden.includes(k));
   return (
     <>
       <ul class="divide-y divide-line" aria-label="Add-ons">
