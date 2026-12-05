@@ -43,6 +43,9 @@ set -euo pipefail
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'flintstone-build: %s\n' "$*" >&2; exit 1; }
+# Every download: give up on a stalled connection instead of hanging, and try
+# again a few times (GitHub's downloads sometimes stall).
+curl() { command curl --connect-timeout 20 --speed-limit 1024 --speed-time 60 --max-time 1200 --retry 4 --retry-delay 5 --retry-all-errors "$@"; }
 
 case "${1:-}" in -h|--help|help) sed -n '2,/^set -euo/{/^set -euo/d;p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
@@ -137,7 +140,8 @@ files="$work/files"
 cp -a /flintstone/files "$files"
 # --- App layer: AdGuard Home and Tailscale from their own releases ($ARCH)
 fetch_verified() { # url sha256 dest
-	curl -fsSL -o "$3" "$1" || die "download failed: $1"
+	printf 'downloading %s\n' "${1##*/}"
+	curl -fsSL -o "$3" "$1" || die "download failed (after retries): $1"
 	[ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch: $1"
 }
 AGH_VERSION="${AGH_VERSION:-latest}"
@@ -364,7 +368,8 @@ if [ -n "${PUBLISH_REPO:-}" ]; then
 	name="$(basename "$img")"
 	(cd "$dest" && sha256sum "$name") >"$dest/sha256sums"
 	say "Publishing $BUILD_TAG to $PUBLISH_REPO"
-	api() { curl -fsS -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+	# No retries here: creating a release twice would fail the second time.
+	api() { command curl --connect-timeout 20 --max-time 1200 -fsS -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
 	body="$(jq -n --arg tag "$BUILD_TAG" --arg name "FlintStone $TARGET_NAME · OpenWrt $OPENWRT · $(date -u '+%F %H:%M') UTC" \
 		--arg body "$(cat "$files/etc/flintstone_release")" '{tag_name: $tag, name: $name, body: $body}')"
 	rel="$(api -X POST "https://api.github.com/repos/$PUBLISH_REPO/releases" -d "$body")" || die "cannot create the release in $PUBLISH_REPO"
