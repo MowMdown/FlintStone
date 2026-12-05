@@ -8,6 +8,10 @@
 
 netui_upgrade_files() {
 	[ -z "$CONF_BACKUP" ] && [ "$CONF_BACKUP_LIST" != 1 ] || return 0
+	# FlintStone: netui is part of every FlintStone image, and keeping the old
+	# files would cover the new image's netui with the old one. (A plain
+	# OpenWrt image from owut then comes up without netui: LuCI remains.)
+	[ -f /etc/flintstone_release ] && return 0
 	find /www/netui/ /usr/share/netui/ /usr/share/ucode/netui/ \
 		/usr/share/rpcd/acl.d/netui.json \
 		/usr/share/rpcd/ucode/netui-devices /usr/share/rpcd/ucode/netui-firmware \
