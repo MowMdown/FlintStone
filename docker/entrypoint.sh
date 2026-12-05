@@ -139,6 +139,29 @@ cp /flintstone/packages/*.apk "$work/packages/"
 files="$work/files"
 cp -a /flintstone/files "$files"
 # --- App layer: AdGuard Home and Tailscale from their own releases ($ARCH)
+# Download $1 to $2 with a progress line every 5 seconds (docker logs have no
+# terminal, so no curl progress bar): "AdGuardHome….tar.gz  4.2 of 11.7 MB  38%  2.1 MB/s".
+download() {
+	local name="${1##*/}" total last=0 now pct
+	total="$(command curl -fsSLI --connect-timeout 20 --max-time 30 "$1" 2>/dev/null |
+		awk 'tolower($1) == "content-length:" {n = $2} END {print n + 0}' | tr -d '\r')"
+	rm -f "$2"
+	curl -fsSL -o "$2" "$1" &
+	local pid=$!
+	printf 'downloading %s%s\n' "$name" "$([ "${total:-0}" -gt 0 ] && awk -v t="$total" 'BEGIN {printf " (%.1f MB)", t / 1e6}')"
+	while kill -0 "$pid" 2>/dev/null; do
+		sleep 5
+		kill -0 "$pid" 2>/dev/null || break
+		now="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+		awk -v n="$now" -v l="$last" -v t="${total:-0}" -v f="$name" 'BEGIN {
+			line = sprintf("  %s  %.1f", f, n / 1e6)
+			if (t > 0) line = line sprintf(" of %.1f MB  %d%%", t / 1e6, 100 * n / t); else line = line " MB"
+			printf "%s  %.1f MB/s\n", line, (n - l) / 5e6 }'
+		last="$now"
+	done
+	wait "$pid"
+}
+
 # Files are kept in /cache/files by checksum: a build that needs the same
 # file again (same AdGuard Home, Tailscale or netboot.xyz release) reuses it.
 fetch_verified() { # url sha256 dest
@@ -147,9 +170,8 @@ fetch_verified() { # url sha256 dest
 	if [ -f "$keep" ] && [ "$(sha256sum "$keep" | cut -d' ' -f1)" = "$2" ]; then
 		printf 'cached %s\n' "${1##*/}"
 	else
-		printf 'downloading %s\n' "${1##*/}"
 		mkdir -p /cache/files
-		curl -fsSL -o "$keep.part" "$1" || { rm -f "$keep.part"; die "download failed (after retries): $1"; }
+		download "$1" "$keep.part" || { rm -f "$keep.part"; die "download failed (after retries): $1"; }
 		[ "$(sha256sum "$keep.part" | cut -d' ' -f1)" = "$2" ] || { rm -f "$keep.part"; die "checksum mismatch: $1"; }
 		mv "$keep.part" "$keep"
 		# Older releases of the same file are not needed again.
