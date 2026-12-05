@@ -22,7 +22,7 @@ export function buildTime(tag: string | null | undefined): string | undefined {
 }
 
 export function FlintStoneFirmware({ release }: { release: string }) {
-  const { status, check, install } = useUpdate();
+  const { status, check, install, starting } = useUpdate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -141,9 +141,9 @@ export function FlintStoneFirmware({ release }: { release: string }) {
           </div>
         </Modal>
       )}
-      {(flashing || updating(u?.state)) && (
+      {(flashing || starting || updating(u?.state)) && (
         <UpdateScreen
-          step={updateStep(flashing ? 'installing' : u?.state, phase)}
+          step={updateStep(flashing ? 'installing' : starting ? 'downloading' : u?.state, phase)}
           downloaded={u?.downloaded}
           size={shown.size ?? u?.latest?.size}
           build={buildTime(shown.tag ?? u?.latest?.tag)}
