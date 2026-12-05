@@ -15,6 +15,8 @@ luci-proto-wireguard
 wireguard-tools
 kmod-wireguard
 kmod-tun     # Tailscale (installed in /opt/tailscale, not as a package)
+kmod-ipt-nat     # Tailscale (iptables mode): MASQUERADE for its exit node and subnet routes
+kmod-ipt-nat6
 
 # WAN2 over USB tethering: Android (RNDIS), most hotspots (CDC Ethernet/NCM),
 # iPhone (ipheth + usbmuxd). ip-full renames the device (hotplug.d/net/30-usbwan).
