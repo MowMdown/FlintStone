@@ -1,10 +1,11 @@
 # FlintStone firmware builder. One run = one firmware build, then it exits.
 #
-#   docker compose run --rm flintstone        (or: docker compose up)
+#   GITHUB_TOKEN=$(gh auth token) docker compose run --rm flintstone
+#   (or Compose Manager's "Compose Up"; the token is only needed to publish)
 #
-# Output: ./out/<OpenWrt version>/*-squashfs-sysupgrade.bin  (the file to flash)
-# Secrets (passwords) go in .env next to this file: copy .env.example to .env.
-# Keep the firmware file private: it contains the WiFi password.
+# Output: /mnt/user/appdata/flintstone/out/<OpenWrt version>/
+#   *-squashfs-sysupgrade.bin  the file to flash
+# Published builds are public: no passwords in them (see PUBLISH_REPO).
 
 services:
   flintstone:
@@ -67,9 +68,9 @@ services:
       # Publish this build as a release in your (public) repo; routers with a
       # build that names the repo find it in System › Firmware. A public build
       # must not contain passwords: leave ROUTER_PASSWORD and WIFI_KEY empty
-      # (updates keep the router's settings). GITHUB_TOKEN goes in .env: a
-      # fine-grained token with "Contents: read and write" on that repo only.
-      PUBLISH_REPO: ""                 # e.g. MowMdown/FlintStone
+      # (updates keep the router's settings). GITHUB_TOKEN: `gh auth token`
+      # on the command line, or in .env. Empty PUBLISH_REPO: build only.
+      PUBLISH_REPO: "MowMdown/FlintStone"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       UPDATE_REPO: ""                  # where routers look (default PUBLISH_REPO)
 
@@ -93,4 +94,6 @@ services:
       TIMEZONE: "EST5EDT,M3.2.0,M11.1.0"
       ZONENAME: "America/New_York"
       EXTRA_PACKAGES: ""
+      PUBLISH_REPO: "MowMdown/FlintStone"
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
 
