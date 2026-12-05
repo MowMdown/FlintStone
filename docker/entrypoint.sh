@@ -139,10 +139,23 @@ cp /flintstone/packages/*.apk "$work/packages/"
 files="$work/files"
 cp -a /flintstone/files "$files"
 # --- App layer: AdGuard Home and Tailscale from their own releases ($ARCH)
+# Files are kept in /cache/files by checksum: a build that needs the same
+# file again (same AdGuard Home, Tailscale or netboot.xyz release) reuses it.
 fetch_verified() { # url sha256 dest
-	printf 'downloading %s\n' "${1##*/}"
-	curl -fsSL -o "$3" "$1" || die "download failed (after retries): $1"
-	[ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch: $1"
+	[ -n "$2" ] || die "no checksum for $1"
+	local keep="/cache/files/$2-${1##*/}"
+	if [ -f "$keep" ] && [ "$(sha256sum "$keep" | cut -d' ' -f1)" = "$2" ]; then
+		printf 'cached %s\n' "${1##*/}"
+	else
+		printf 'downloading %s\n' "${1##*/}"
+		mkdir -p /cache/files
+		curl -fsSL -o "$keep.part" "$1" || { rm -f "$keep.part"; die "download failed (after retries): $1"; }
+		[ "$(sha256sum "$keep.part" | cut -d' ' -f1)" = "$2" ] || { rm -f "$keep.part"; die "checksum mismatch: $1"; }
+		mv "$keep.part" "$keep"
+		# Older releases of the same file are not needed again.
+		find /cache/files -name "*-${1##*/}" ! -name "$2-*" -delete 2>/dev/null
+	fi
+	cp "$keep" "$3"
 }
 AGH_VERSION="${AGH_VERSION:-latest}"
 if [ "$AGH_VERSION" = latest ]; then
