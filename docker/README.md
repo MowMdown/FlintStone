@@ -28,6 +28,8 @@ All settings are optional; `--help` lists them:
 | `NETUI_USER` | `netui` | netui login name |
 | `HOSTNAME_SET` | `FlintStone` | router name |
 | `LAN_IP` | `192.168.1.1/24` | router address and network size, e.g. `10.42.0.1/16` |
+| `DHCP_START` | `100` | first address handed out, counted from the network start (`257` = x.x.1.1 in a /16) |
+| `DHCP_LIMIT` | `150` | how many addresses are handed out |
 | `TIMEZONE` / `ZONENAME` | UTC | POSIX time zone / its name |
 | `WIFI_SSID` / `WIFI_KEY` | WiFi off | turns WiFi on, both bands, WPA2/WPA3 |
 | `COUNTRY` | `US` | WiFi country code |

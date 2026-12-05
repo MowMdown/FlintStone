@@ -8,6 +8,9 @@
 #   HOSTNAME_SET     router name (default FlintStone)
 #   LAN_IP           router address and network size, e.g. 10.42.0.1/16
 #                    (default 192.168.1.1/24; without /n the size is /24)
+#   DHCP_START       first address handed out, counted from the network's
+#                    start (OpenWrt's dhcp.lan.start; default 100)
+#   DHCP_LIMIT       how many addresses are handed out (dhcp.lan.limit; default 150)
 #   TIMEZONE         e.g. "EST5EDT,M3.2.0,M11.1.0" (POSIX TZ) (default UTC)
 #   ZONENAME         e.g. America/New_York, shown in netui (optional)
 #   WIFI_SSID        WiFi name on both bands; turns WiFi on (default: off, stock)
@@ -156,6 +159,12 @@ settings="$files/etc/uci-defaults/91-flintstone-settings"
 		echo "uci set network.lan.netmask=$(q "$lan_mask")"
 		echo 'uci commit network'
 	fi
+	for v in DHCP_START DHCP_LIMIT; do
+		[ -z "${!v:-}" ] || [[ "${!v}" =~ ^[1-9][0-9]{0,7}$ ]] || die "$v=${!v} must be a whole number"
+	done
+	if [ -n "${DHCP_START:-}" ]; then echo "uci set dhcp.lan.start=$DHCP_START"; fi
+	if [ -n "${DHCP_LIMIT:-}" ]; then echo "uci set dhcp.lan.limit=$DHCP_LIMIT"; fi
+	if [ -n "${DHCP_START:-}${DHCP_LIMIT:-}" ]; then echo 'uci commit dhcp'; fi
 	if [ -n "${WIFI_SSID:-}" ]; then
 		key="${WIFI_KEY:-}"
 		[ "${#key}" -ge 8 ] && [ "${#key}" -le 63 ] || die "WIFI_KEY must be 8-63 characters"

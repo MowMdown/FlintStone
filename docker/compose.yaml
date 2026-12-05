@@ -36,6 +36,13 @@ services:
       # default). Avoid 10.0.0.0/24 and 192.168.0-1.x: common elsewhere, they
       # clash when you reach home over Tailscale or WireGuard from those networks.
       LAN_IP: "10.42.0.1/16"
+      # Addresses DHCP hands out, as OpenWrt stores them: START is counted from
+      # the network's first address, LIMIT is how many. Empty = .100 to .249.
+      #   10.42.0.0/16, hand out 10.42.1.1-10.42.1.254:  START 257, LIMIT 254
+      #   (10.42.1.1 is 1*256 + 1 = 257 past 10.42.0.0)
+      #   192.168.8.0/24, hand out .50-.199:              START 50,  LIMIT 150
+      DHCP_START: "257"
+      DHCP_LIMIT: "254"
       TIMEZONE: "EST5EDT,M3.2.0,M11.1.0"   # POSIX form; UTC if empty
       ZONENAME: "America/New_York"     # name shown in netui
 
