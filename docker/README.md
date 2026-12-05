@@ -1,0 +1,49 @@
+# FlintStone builder
+
+A Docker image that builds FlintStone firmware for the Flint 2. GitHub Actions
+publishes it as `ghcr.io/<owner>/flintstone-builder:latest`.
+
+## Build firmware
+
+```sh
+docker run --rm \
+  -v /mnt/user/appdata/flintstone/out:/out \
+  -v /mnt/user/appdata/flintstone/cache:/cache \
+  -e ROUTER_PASSWORD='choose-a-password' \
+  -e WIFI_SSID='Home' -e WIFI_KEY='wifi-password' \
+  -e TIMEZONE='EST5EDT,M3.2.0,M11.1.0' -e ZONENAME='America/New_York' \
+  ghcr.io/<owner>/flintstone-builder:latest
+```
+
+The firmware is in `out/<openwrt-release>/`: flash the file ending in
+`squashfs-sysupgrade.bin`. `extra/` has `netui-agent` for other OpenWrt
+routers you want to adopt as access points.
+
+All settings are optional; `--help` lists them:
+
+| Setting | Default | |
+|---|---|---|
+| `OPENWRT` | `latest` | OpenWrt release, e.g. `25.12.5` (25.12 or later) |
+| `ROUTER_PASSWORD` | none | root and netui password; without it, set them over ssh (`passwd`, `netui-passwd`) |
+| `NETUI_USER` | `netui` | netui login name |
+| `HOSTNAME_SET` | `FlintStone` | router name |
+| `LAN_IP` | `192.168.1.1` | router address |
+| `TIMEZONE` / `ZONENAME` | UTC | POSIX time zone / its name |
+| `WIFI_SSID` / `WIFI_KEY` | WiFi off | turns WiFi on, both bands, WPA2/WPA3 |
+| `COUNTRY` | `US` | WiFi country code |
+| `EXTRA_PACKAGES` | | more packages, space separated; `-name` removes one |
+
+Your settings are baked into the firmware (passwords only as hashes, the WiFi
+password as is), so keep the firmware file to yourself.
+
+## Unraid
+
+Run the command above from the Unraid terminal, or add it under Docker ›
+Add Container with the same paths and variables (no ports needed; it exits
+when the build is done). If the image is private on GitHub, sign in first:
+`docker login ghcr.io` with a GitHub token that can read packages, or make the
+package public on GitHub.
+
+## Build the image yourself
+
+`docker/build-local.sh` does what the workflow does.

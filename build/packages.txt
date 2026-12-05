@@ -1,0 +1,44 @@
+# Packages added to the stock GL-MT6000 (Flint 2) image. One per line; '#' comments.
+# A leading '-' removes a package from the stock list.
+
+# GUI: netui (built from ./netui), LuCI kept as a backup at /cgi-bin/luci
+netui
+luci
+luci-ssl
+
+# Mesh needs the full wpad build
+-wpad-basic-mbedtls
+wpad-mbedtls
+
+# VPN
+luci-proto-wireguard
+wireguard-tools
+kmod-wireguard
+tailscale
+
+# WAN2 over USB tethering: Android (RNDIS), most hotspots (CDC Ethernet/NCM),
+# iPhone (ipheth + usbmuxd). ip-full renames the device (hotplug.d/net/30-usbwan).
+kmod-usb-net-rndis
+kmod-usb-net-cdc-ether
+kmod-usb-net-cdc-ncm
+kmod-usb-net-ipheth
+usbmuxd
+ip-full
+
+# Access point mode: reachable as flintstone.local whatever address it gets
+umdns
+
+# DNS filtering
+adguardhome
+
+# netui add-ons, preinstalled
+nlbwmon
+sqm-scripts
+luci-app-upnp
+luci-app-ddns
+wifischedule
+usteer
+librespeed-cli
+owut
+etherwake
+mwan3        # dual WAN: failover/load balancing over a port, WiFi repeater or USB

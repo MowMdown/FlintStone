@@ -1,0 +1,131 @@
+name: Release
+
+# Push a tag like v0.4.10 to build the OpenWrt packages and publish a release:
+#   git tag v0.4.10 && git push origin v0.4.10
+# Run it by hand (Actions tab, or `gh workflow run release.yml`) for a dry run:
+# the packages are built as workflow artifacts and nothing is published.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version for the dry run
+        default: 0.0.0
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Version from tag
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v="$INPUT_VERSION"
+          [[ "$GITHUB_REF_TYPE" == tag ]] && v="${GITHUB_REF_NAME#v}"
+          # apk and opkg both need a plain dotted version.
+          [[ "$v" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "Tag $GITHUB_REF_NAME is not vX.Y.Z" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx vite build
+        env:
+          NETUI_VERSION: ${{ steps.version.outputs.version }}
+      - run: npm run check:budget
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist
+          path: dist/
+
+  package:
+    needs: web
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # netui is PKGARCH:=all: the SDK release only picks the format.
+        sdk:
+          - x86-64-openwrt-25.12 # .apk, OpenWrt 25.x and snapshots
+          - x86-64-openwrt-24.10 # .ipk, OpenWrt 24.10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist/
+      - run: scripts/build-package.sh ${{ matrix.sdk }} ${{ needs.web.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-${{ matrix.sdk }}
+          path: out/${{ matrix.sdk }}/*
+
+  release:
+    needs: [web, package]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write # start the Pages workflow, which mirrors the packages
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages/
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          # Checksums of everything published, so a download can be checked.
+          (cd packages && sha256sum -- * > SHA256SUMS)
+          cat > notes.md <<EOF
+          ## Install
+
+          On a router with internet access, download it on the router itself (OpenWrt's
+          \`wget\` hangs on the links below, so the packages are mirrored on the project site):
+
+          - OpenWrt 25.x / snapshots: \`cd /tmp && wget https://msjonker.github.io/netui/download/netui.apk\`,
+            then \`apk update && apk add --allow-untrusted netui.apk\`
+          - OpenWrt 24.10: \`cd /tmp && wget https://msjonker.github.io/netui/download/netui.ipk\`,
+            then \`opkg update && opkg install netui.ipk\`
+
+          Or copy the package for your OpenWrt release from below to the router, then:
+
+          - OpenWrt 25.x / snapshots: \`apk add --allow-untrusted netui-${VERSION}-r1.apk\`
+          - OpenWrt 24.10: \`opkg install netui_${VERSION}-r1_all.ipk\`
+
+          Then run \`netui-passwd\` once to create the login and open \`https://<router>/netui/\`
+          (\`http://\` works too, unencrypted; netui can switch the router to HTTPS only).
+
+          To manage another OpenWrt router as an access point, install \`netui-agent\` on it,
+          run \`netui-agent prepare\`, plug it into the gateway's LAN and adopt it from Devices.
+          The packages are unsigned, hence \`--allow-untrusted\` for apk. Check a download against
+          \`SHA256SUMS\` first: \`sha256sum -c SHA256SUMS --ignore-missing\`.
+          EOF
+          # A re-pushed tag (e.g. after a history rewrite) replaces the packages
+          # on the existing release and keeps its notes.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" packages/* \
+              --repo "$GITHUB_REPOSITORY" --title "netui $VERSION" --notes-file notes.md
+          fi
+      # Routers download from the project site (github.com links hang in
+      # OpenWrt's wget), so republish it with the new packages.
+      - name: Mirror the packages on the project site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

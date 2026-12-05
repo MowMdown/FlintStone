@@ -1,0 +1,200 @@
+@import "tailwindcss";
+/* The demo build's simulated router (src/demo) must not add utilities to the production CSS. */
+@source not "./demo";
+
+/*
+ * Palette. Semantic tokens switch with the theme (light, dark or the system's); use
+ * the utilities (bg-surface, text-muted, border-line, bg-accent, ...) rather
+ * than raw colors so both themes stay consistent.
+ */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --subtle: #f6f6f8;
+  --hover: #f0f1f3;
+  --line: #e5e8ec;
+  --line-strong: #d3d7dd;
+  --fg: #0f172a;
+  --logo: url(/logo-light.webp);
+  --muted: #6b7380;
+  --faint: #b6bbc2;
+  --accent: #0b6bff;
+  --accent-hover: #0056d6;
+  --accent-soft: #eaf2ff;
+  --ok: #38cc65;
+  --ok-soft: #e6f8ec;
+  --warn: #ff8f1f;
+  --warn-soft: #fff3e5;
+  --bad: #f03a3e;
+  --bad-soft: #feebec;
+  --violet: #8f55ee;
+  --violet-soft: #f2ebfe;
+  --rail: #ffffff;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
+  --card: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 8px rgb(16 24 40 / 0.04);
+  /* The ports front panel: a light bezel with white sockets. */
+  --port-panel: #e8ebef;
+  --port-socket: #ffffff;
+  --port-hole: #3d434c;
+}
+
+/* Dark: chosen in the account menu (data-theme), or the system's choice. */
+:root[data-theme="dark"] {
+  --bg: #0f1012;
+  --surface: #18191c;
+  --subtle: #1f2023;
+  --hover: #24262a;
+  --line: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.12);
+  --fg: #f4f5f6;
+  --muted: #a1a6ae;
+  --faint: #5d626a;
+  --accent: #4797ff;
+  --accent-hover: #6aabff;
+  --accent-soft: rgb(77 148 255 / 0.14);
+  --ok: #4ad677;
+  --ok-soft: #15301f;
+  --warn: #ffa046;
+  --warn-soft: #3a2812;
+  --bad: #ff5a5e;
+  --bad-soft: #3b1b1c;
+  --violet: #a67bff;
+  --violet-soft: rgb(166 123 255 / 0.14);
+  --rail: #1a1b1e;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  --card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --port-panel: #1f2228;
+  --port-socket: #30343c;
+  --port-hole: rgb(0 0 0 / 0.6);
+  --logo: url(/logo-dark.webp);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1012;
+    --surface: #18191c;
+    --subtle: #1f2023;
+    --hover: #24262a;
+    --line: rgb(255 255 255 / 0.07);
+    --line-strong: rgb(255 255 255 / 0.12);
+    --fg: #f4f5f6;
+    --muted: #a1a6ae;
+    --faint: #5d626a;
+    --accent: #4797ff;
+    --accent-hover: #6aabff;
+    --accent-soft: rgb(77 148 255 / 0.14);
+    --ok: #4ad677;
+    --ok-soft: #15301f;
+    --warn: #ffa046;
+    --warn-soft: #3a2812;
+    --bad: #ff5a5e;
+    --bad-soft: #3b1b1c;
+    --violet: #a67bff;
+    --violet-soft: rgb(166 123 255 / 0.14);
+    --rail: #1a1b1e;
+    --shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+    --card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+    --port-panel: #1f2228;
+    --port-socket: #30343c;
+    --port-hole: rgb(0 0 0 / 0.6);
+    --logo: url(/logo-dark.webp);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-rail: var(--rail);
+  --color-port-panel: var(--port-panel);
+  --color-port-socket: var(--port-socket);
+  --color-port-hole: var(--port-hole);
+  --shadow-pop: var(--shadow);
+  --shadow-card: var(--card);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-bg font-sans text-[13px] text-fg antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.35);
+  }
+}
+
+@layer components {
+  .brand-logo {
+    @apply bg-contain bg-center bg-no-repeat;
+    background-image: var(--logo);
+  }
+  .input {
+    @apply h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-faint hover:border-line-strong focus:border-accent focus:ring-3 focus:ring-accent-soft disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted;
+  }
+  .input[aria-invalid="true"] {
+    @apply border-bad;
+  }
+  select.input {
+    @apply appearance-none bg-no-repeat pr-7;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23808893' stroke-width='1.5'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+  }
+  .table {
+    @apply w-full border-collapse text-left;
+  }
+  .table th {
+    @apply sticky top-0 z-[1] h-9 border-b border-line bg-subtle px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted uppercase;
+  }
+  .table td {
+    @apply h-11 border-b border-line px-3 whitespace-nowrap;
+  }
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .table tbody tr {
+    @apply transition-colors;
+  }
+  .table tbody tr[data-clickable] {
+    @apply cursor-pointer hover:bg-hover;
+  }
+  .table tbody tr[aria-selected="true"] {
+    @apply bg-accent-soft;
+  }
+}
+
+/* uPlot */
+.u-legend {
+  display: none;
+}
+.uplot,
+.uplot * {
+  font-family: inherit !important;
+}
+.u-axis {
+  color: var(--muted);
+}

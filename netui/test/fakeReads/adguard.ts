@@ -1,0 +1,16 @@
+// flintstone.adguard for component tests; unseeded routers do not have it.
+
+import type { FakeReadHandler, FakeRouter } from '../fakeRouter';
+import type { AdGuardStatus } from '../../src/api/adguard';
+
+const states = new WeakMap<FakeRouter, AdGuardStatus>();
+
+export function seedAdGuard(r: FakeRouter, s: Partial<AdGuardStatus> = {}): void {
+  states.set(r, { installed: true, running: true, config: '/etc/adguardhome.yaml', web_port: 3000, dns_port: 53, ...s });
+}
+
+export const handle: FakeReadHandler = (object, method, _args, router) => {
+  if (object !== 'flintstone.adguard' || method !== 'status') return undefined;
+  const s = states.get(router);
+  return s ? structuredClone(s) : undefined;
+};

@@ -1,0 +1,7 @@
+#!/bin/sh
+# First boot only. Name the router; everything else is stock OpenWrt.
+uci -q batch <<UCI
+set system.@system[0].hostname='FlintStone'
+commit system
+UCI
+exit 0

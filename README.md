@@ -1,0 +1,34 @@
+# FlintStone
+
+Vanilla OpenWrt 25.12 for the GL.iNet Flint 2 (GL-MT6000), with no GL.iNet
+cloud or extras. The GUI is [netui](https://github.com/msjonker/netui)
+(MIT, vendored in `netui/`, see `netui/UPSTREAM`), with LuCI kept as a backup.
+
+Included: mesh and access point adoption, WireGuard, Tailscale, AdGuard Home,
+SQM, UPnP, DDNS, usage stats, Wi-Fi schedule and band steering.
+
+Dual WAN (Settings › Internet › Multi-WAN): WAN2 can be a spare Ethernet port,
+another WiFi network (repeater) or a phone or hotspot over USB, for failover
+or load balancing.
+
+## Build
+
+GitHub Actions (`.github/workflows/builder.yml`) publishes a builder image;
+run it with your settings to get firmware. See [docker/README.md](docker/README.md).
+
+## First sign-in
+
+With `ROUTER_PASSWORD` set at build time, sign in to netui as `netui` with it.
+Otherwise:
+
+    ssh root@192.168.1.1
+    passwd          # set root's password
+    netui-passwd    # create the netui login
+
+Then open http://192.168.1.1/ (netui). LuCI: http://192.168.1.1/cgi-bin/luci/
+
+## Layout
+
+- `build/` package list and files added to the image
+- `docker/` the builder image (`Dockerfile`, `entrypoint.sh`)
+- `netui/` the GUI (upstream netui plus FlintStone changes)

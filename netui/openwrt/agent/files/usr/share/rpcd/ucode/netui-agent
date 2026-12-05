@@ -1,0 +1,440 @@
+// netui.agent: the access-point side of netui adoption.
+//
+//   info     anyone on the LAN (unauthenticated ACL): what this device is and
+//            whether a gateway has adopted it. No secrets.
+//   prove    anyone on the LAN: answer the gateway's challenge {nonce} with
+//            sha256("netui-prove:" key ":" nonce ":" address) for each of this
+//            device's IPv4 addresses, key being the secret the gateway gave it
+//            at adoption. The gateway asks before it sends its password or a
+//            session to an address it has not verified, so a device that took
+//            over this one's address (or its DHCP lease, by copying its MAC)
+//            learns nothing. Tied to the address, so an impostor cannot pass
+//            the challenge on to this device and replay the answer.
+//   cert     anyone on the LAN: this device's HTTPS certificate {nonce}, and
+//            sha256("netui-cert:" key ":" nonce ":" sha256 of the certificate)
+//            to show it is this device's. The gateway pins the certificate and
+//            from then on talks to the device only over HTTPS checked against
+//            it, so nobody on the way can read or change what it sends. The
+//            certificate names the device's IPv4 addresses (the gateway
+//            connects by address): when they change, it is made again and
+//            uhttpd restarts. Errors with "no https" where uhttpd has none.
+//   adopt    root only: create the gateway's login, store its key, optionally
+//            set a new root password, and turn the device into a bridged
+//            access point.
+//   adopt_monitor
+//            root only: create a read-only login for the gateway and store
+//            its key, nothing else: the gateway shows this router's state and
+//            changes nothing. With {https: false} it keeps uhttpd's own
+//            certificate (cert answers "no https"); otherwise cert replaces it,
+//            and the old one comes back on release (/usr/libexec/netui-agent/monitor).
+//   set_key  the gateway's login, once: the key, for a device adopted before
+//            keys existed.
+//   release  the gateway's login: forget the gateway (the device stays an AP;
+//            a monitored one gets back its own certificate and loses the login).
+//   backup   the gateway's login: whether the settings from before adoption
+//            are saved (access-point save), and what the device was then.
+//   restore  the gateway's login: put them back and restart (restore.sh).
+//   ports    the gateway's login: this device's ports (board.json), the
+//            switch chip's link states, and the port that leads to the gateway.
+
+'use strict';
+
+import { readfile, writefile, mkdir, unlink, access, popen, lsdir, chmod } from 'fs';
+import { cursor } from 'uci';
+import { connect } from 'ubus';
+
+const STATE = '/etc/netui-agent/adopted.json';
+// Monitor-only adoption: what it added and how to take it away (monitor save).
+const MONITOR = '/usr/libexec/netui-agent/monitor';
+const MONITOR_DIR = '/etc/netui-agent/monitor';
+// Settings from before adoption (access-point save), and restore.sh.
+const BEFORE = '/etc/netui-agent/before';
+const AGENT_VERSION = '@VERSION@';
+
+function shellquote(s) {
+	return `'${replace(s, "'", "'\\''")}'`;
+}
+
+function sh(cmd) {
+	const p = popen(cmd);
+	if (!p)
+		return null;
+	const out = p.read('all');
+	p.close();
+	return trim(out);
+}
+
+function adopted() {
+	const raw = readfile(STATE);
+	return raw ? json(raw) : null;
+}
+
+// The state holds the key: root only.
+function save_state(state) {
+	mkdir('/etc/netui-agent', 0700);
+	writefile(STATE, '');
+	chmod(STATE, 0600);
+	writefile(STATE, sprintf('%J\n', state));
+}
+
+const KEY = /^[A-Za-z0-9]{32,64}$/;
+const CERT_STATE = '/etc/netui-agent/cert.json';
+const NONCE = /^[A-Za-z0-9]{16,64}$/;
+const IPV4 = /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/;
+
+// Hex SHA-256 of a string: ucode's digest module where installed, else
+// busybox sha256sum on a private temp file (never on a command line).
+function sha256(text) {
+	try {
+		const d = require('digest');
+		if (d?.sha256)
+			return d.sha256(text);
+	}
+	catch (e) {}
+	mkdir('/var/run/netui-agent', 0700);
+	const f = '/var/run/netui-agent/hash';
+	writefile(f, '');
+	chmod(f, 0600);
+	writefile(f, text);
+	const out = sh(`sha256sum < ${f}`);
+	unlink(f);
+	return match(out ?? '', /^[0-9a-f]{64}/)?.[0];
+}
+
+// uhttpd's certificate and key, where it serves HTTPS and a certificate can be made.
+function https_files() {
+	const c = cursor().get_all('uhttpd', 'main');
+	const listen = c?.listen_https;
+	if (!c || !(type(listen) == 'array' ? length(listen) : length(listen ?? '')))
+		return null;
+	// uhttpd's TLS support is the library it loads by this name.
+	if (!access('/usr/sbin/px5g') || !(access('/lib/libustream-ssl.so') || access('/usr/lib/libustream-ssl.so')))
+		return null;
+	return { cert: c.cert ?? '/etc/uhttpd.crt', key: c.key ?? '/etc/uhttpd.key' };
+}
+
+// Make uhttpd's certificate name exactly these addresses (one name each:
+// px5g takes one per -addext). Returns true when it was replaced, and
+// uhttpd restarts to use it; false when it already did; null on failure.
+function cert_for(files, ips) {
+	const want = join(' ', sort([...ips]));
+	const state = json(readfile(CERT_STATE) ?? 'null');
+	if (state?.ips == want && access(files.cert))
+		return false;
+	let cmd = `px5g selfsigned -der -days 3650 -newkey ec -pkeyopt ec_paramgen_curve:P-256 ` +
+		`-keyout ${shellquote(files.key + '.new')} -out ${shellquote(files.cert + '.new')} ` +
+		`-subj /CN=netui-ap -addext extendedKeyUsage=serverAuth`;
+	for (let ip in ips)
+		cmd += ` -addext subjectAltName=DNS:${ip}`;
+	if (system(`${cmd} >/dev/null 2>&1`) != 0 || !access(files.cert + '.new'))
+		return null;
+	chmod(files.key + '.new', 0600);
+	system(`mv ${shellquote(files.key + '.new')} ${shellquote(files.key)} && mv ${shellquote(files.cert + '.new')} ${shellquote(files.cert)}`);
+	writefile(CERT_STATE, sprintf('%J\n', { ips: want }));
+	// After this reply: the restart drops the connection it travels on.
+	system('(sleep 1; /etc/init.d/uhttpd restart) >/dev/null 2>&1 &');
+	return true;
+}
+
+function own_ipv4() {
+	return filter(split(sh("ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1") ?? '', '\n'),
+		(ip) => match(ip, /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/) && ip != '127.0.0.1');
+}
+
+function lan_mac() {
+	return trim(readfile('/sys/class/net/br-lan/address') ?? '') || null;
+}
+
+// Made in ucode where it can be (netui.crypt), so the password stays off the command line.
+function password_hash(password) {
+	let crypt = null;
+	try {
+		crypt = require('netui.crypt');
+	}
+	catch (e) {}
+	const hash = crypt?.hash(password) ?? sh(`uhttpd -m ${shellquote(password)}`);
+	return match(hash, /^\$/) ? hash : null;
+}
+
+// The gateway's rpcd login, holding only `group` (and replacing any it had).
+function set_login(username, hash, group) {
+	const uci = cursor();
+	const ok = uci.set('rpcd', username, 'login') &&
+		uci.set('rpcd', username, 'username', username) &&
+		uci.set('rpcd', username, 'password', hash) &&
+		uci.set('rpcd', username, 'read', [group]) &&
+		uci.set('rpcd', username, 'write', [group]) &&
+		uci.commit('rpcd');
+	if (!ok)
+		uci.revert('rpcd');
+	return ok;
+}
+
+// Take a monitor-only adoption away (its login, the certificate netui made),
+// restarting uhttpd after this reply when its certificate changed back.
+function undo_monitor(restart) {
+	if (!access(MONITOR_DIR))
+		return;
+	const out = sh(`${MONITOR} undo --in-rpcd 2>/dev/null`) ?? '';
+	if (restart && index(out, 'restart uhttpd') >= 0)
+		system('(sleep 1; /etc/init.d/uhttpd restart) >/dev/null 2>&1 &');
+}
+
+// End the sessions of the gateway's login (only those holding ACL `group`,
+// if given): a session keeps the rights it logged in with, whatever its
+// login is changed to or whether it still exists. In the background: rpcd
+// answers it after this call (from inside it would wait for itself).
+function drop_sessions(username, group) {
+	if (!match(username ?? '', /^[a-z0-9_]{1,32}$/))
+		return;
+	system(`${MONITOR} drop-sessions ${shellquote(username)}${group ? ' ' + shellquote(group) : ''} >/dev/null 2>&1 &`);
+}
+
+
+// The bridge port behind which the bridge learned `mac`: the uplink to the
+// gateway, a port or the mesh interface. From the kernel's forwarding table
+// (struct __fdb_entry, 16 bytes each), so no `bridge` binary is needed.
+function fdb_port(br, mac) {
+	const raw = readfile(`/sys/class/net/${br}/brforward`) ?? '';
+	const no = {};
+	for (let d in lsdir(`/sys/class/net/${br}/brif`) ?? [])
+		no[hex(trim(readfile(`/sys/class/net/${br}/brif/${d}/port_no`) ?? ''))] = d;
+	for (let i = 0; i + 16 <= length(raw); i += 16) {
+		const m = join(':', map([0, 1, 2, 3, 4, 5], (k) => sprintf('%02x', ord(raw, i + k))));
+		if (m == mac && !ord(raw, i + 7))
+			return no[(ord(raw, i + 12) << 8) | ord(raw, i + 6)];
+	}
+	return null;
+}
+
+// Link state of an swconfig switch's ports, and the port on which it learned
+// `mac` (from the address table that ar8xxx switches print; others have none).
+// POSIX regex: no (?:) groups.
+function switch_state(sw, mac) {
+	const out = { name: sw, ports: [], uplink: null };
+	for (let line in split(sh(`swconfig dev ${shellquote(sw)} show 2>/dev/null`) ?? '', '\n')) {
+		let m = match(line, /^Port ([0-9]+): MAC ([0-9a-f:]+)/);
+		if (m) {
+			if (m[2] == mac)
+				out.uplink = +m[1];
+			continue;
+		}
+		m = match(line, /link: port:([0-9]+) link:(up|down)( speed:([0-9]+)base[^ ]*)?( (full|half)-duplex)?/);
+		if (m)
+			push(out.ports, { num: +m[1], up: m[2] == 'up', speed: m[4] ? +m[4] : null, duplex: m[6] });
+	}
+	return out;
+}
+
+const methods = {
+	info: {
+		call: function() {
+			const board = connect()?.call('system', 'board') ?? {};
+			const state = adopted();
+			return {
+				agent: AGENT_VERSION,
+				mac: lan_mac(),
+				hostname: board.hostname,
+				model: board.model,
+				board_name: board.board_name,
+				release: board.release?.description,
+				adopted: !!state,
+				gateway: state?.gateway,
+			};
+		}
+	},
+
+	adopt: {
+		args: { gateway: 'gateway', gateway_ip: 'gateway_ip', username: 'username', password: 'password', root_password: 'root_password', key: 'key' },
+		call: function(request) {
+			const a = request.args;
+			// The username doubles as the UCI section name: letters, digits, underscore.
+			if (!match(a.username, /^[a-z0-9_]{1,32}$/) || length(a.password) < 16 || !length(a.gateway))
+				return { error: 'invalid arguments' };
+
+			const hash = password_hash(a.password);
+			if (!hash)
+				return { error: 'could not hash the password' };
+
+			// Only monitored until now: that changed nothing but the login and
+			// the certificate, so take those back first and save the rest as it is.
+			if (adopted()?.monitor)
+				undo_monitor(false);
+
+			// What it was before any of this (root's password included), for restore.
+			if (system('/usr/libexec/netui-agent/access-point save >/dev/null 2>&1') != 0)
+				return { error: 'could not save the current settings' };
+
+			if (!set_login(a.username, hash, 'netui-agent'))
+				return { error: 'could not create the gateway login' };
+			// Sessions of this login from before (another gateway's, a monitoring one's).
+			drop_sessions(a.username);
+
+			if (length(a.root_password) &&
+			    system(`(echo ${shellquote(a.root_password)}; sleep 1; echo ${shellquote(a.root_password)}) | /bin/busybox passwd root >/dev/null 2>&1`) != 0)
+				return { error: 'could not set the root password' };
+
+			const state = { gateway: a.gateway, username: a.username, at: time() };
+			if (match(a.key ?? '', KEY))
+				state.key = a.key;
+			save_state(state);
+
+			// Become a bridged AP after replying: the address may change. The
+			// gateway's address is the default route of a fixed address kept.
+			const gw_ip = match(a.gateway_ip ?? '', IPV4) ? `NETUI_GATEWAY_IP=${a.gateway_ip} ` : '';
+			system(`(sleep 2; ${gw_ip}/usr/libexec/netui-agent/access-point apply) >/dev/null 2>&1 &`);
+			return { result: true };
+		}
+	},
+
+	adopt_monitor: {
+		args: { gateway: 'gateway', username: 'username', password: 'password', key: 'key', https: true },
+		call: function(request) {
+			const a = request.args;
+			if (!match(a.username, /^[a-z0-9_]{1,32}$/) || length(a.password) < 16 || !length(a.gateway) || !match(a.key ?? '', KEY))
+				return { error: 'invalid arguments' };
+			const hash = password_hash(a.password);
+			if (!hash)
+				return { error: 'could not hash the password' };
+
+			// Managed by a gateway: monitoring it here would leave that gateway's
+			// login and sessions, and the settings netui gave it, as they are.
+			const prev = adopted();
+			if (prev && !prev.monitor)
+				return { error: 'a netui gateway manages it: forget it there first, or adopt it to manage it' };
+			// Monitored before (by this gateway or another): start from its own
+			// certificate (uhttpd serves it again unless cert makes a new one).
+			if (prev?.monitor)
+				undo_monitor(true);
+			if (system(`${MONITOR} save ${shellquote(a.username)} >/dev/null 2>&1`) != 0)
+				return { error: 'could not keep its certificate' };
+			if (!set_login(a.username, hash, 'netui-agent-monitor')) {
+				undo_monitor(false);
+				return { error: 'could not create the gateway login' };
+			}
+			save_state({ gateway: a.gateway, username: a.username, at: time(), key: a.key, monitor: true, https: a.https !== false });
+			// A session of this login from an earlier, managing adoption keeps its write rights.
+			drop_sessions(a.username, 'netui-agent');
+			return { result: true };
+		}
+	},
+
+	prove: {
+		args: { nonce: 'nonce' },
+		call: function(request) {
+			const key = adopted()?.key;
+			const nonce = request.args.nonce ?? '';
+			if (!key || !match(nonce, NONCE))
+				return { error: 'nothing to prove' };
+			return { proofs: map(own_ipv4(), (ip) => sha256(`netui-prove:${key}:${nonce}:${ip}`)) };
+		}
+	},
+
+	cert: {
+		args: { nonce: 'nonce' },
+		call: function(request) {
+			const state = adopted();
+			const key = state?.key;
+			const nonce = request.args.nonce ?? '';
+			if (!key || !match(nonce, NONCE))
+				return { error: 'nothing to prove' };
+			// Monitored without a secure connection: its certificate stays its own.
+			const files = state.monitor && state.https === false ? null : https_files();
+			// Tagged too, so nobody can claim it for this device to keep the gateway on plain HTTP.
+			if (!files)
+				return { error: 'no https', tag: sha256(`netui-nohttps:${key}:${nonce}`) };
+			const ips = own_ipv4();
+			if (!length(ips))
+				return { error: 'no address' };
+			const fresh = cert_for(files, ips);
+			if (fresh == null)
+				return { error: 'could not make a certificate' };
+			const fp = match(sh(`sha256sum ${shellquote(files.cert)}`) ?? '', /^[0-9a-f]{64}/)?.[0];
+			if (!fp)
+				return { error: 'could not read the certificate' };
+			return { cert: b64enc(readfile(files.cert)), tag: sha256(`netui-cert:${key}:${nonce}:${fp}`), restarting: fresh };
+		}
+	},
+
+	set_key: {
+		args: { key: 'key' },
+		call: function(request) {
+			const state = adopted();
+			if (!state)
+				return { error: 'not adopted' };
+			// Once: a stolen gateway login must not be able to take the device over.
+			if (state.key)
+				return { error: 'this device already has a key' };
+			if (!match(request.args.key ?? '', KEY))
+				return { error: 'invalid key' };
+			state.key = request.args.key;
+			save_state(state);
+			return { result: true };
+		}
+	},
+
+	ports: {
+		call: function() {
+			const board = json(readfile('/etc/board.json') ?? '{}');
+			const gw = lc(adopted()?.gateway ?? '');
+			const sw = board.switch ? keys(board.switch)[0] : null;
+			return {
+				network: board.network ?? {},
+				switch: board.switch ?? null,
+				switch_state: sw ? switch_state(sw, gw) : null,
+				uplink: length(gw) ? fdb_port('br-lan', gw) : null,
+			};
+		}
+	},
+
+	backup: {
+		call: function() {
+			if (!access(`${BEFORE}/config/network`))
+				return { error: 'none' };
+			// Committed values only: never this device's staged changes.
+			const c = cursor(`${BEFORE}/config`, '/var/run/netui-agent-nosave');
+			const lan = c.get_all('network', 'lan') ?? {};
+			let addr = lan.ipaddr;
+			if (type(addr) == 'array')
+				addr = addr[0];
+			return {
+				saved_at: +trim(readfile(`${BEFORE}/saved-at`) ?? '') || null,
+				proto: lan.proto,
+				address: addr ? split(addr, '/')[0] : null,
+				// Its DHCP server was on: it was a router, and serves addresses again.
+				router: c.get('dhcp', 'lan', 'ignore') != '1' && c.get('dhcp', 'lan') != null,
+			};
+		}
+	},
+
+	restore: {
+		call: function() {
+			if (!access(`${BEFORE}/restore.sh`))
+				return { error: 'none' };
+			// After replying: it restarts.
+			system(`(sleep 2; sh ${BEFORE}/restore.sh) >/dev/null 2>&1 &`);
+			return { result: true };
+		}
+	},
+
+	release: {
+		call: function() {
+			const state = adopted();
+			if (state?.monitor)
+				undo_monitor(true);
+			else {
+				if (state?.username) {
+					const uci = cursor();
+					uci.delete('rpcd', state.username);
+					uci.commit('rpcd');
+				}
+				unlink(STATE);
+			}
+			// A deleted login's sessions stay valid until they time out.
+			drop_sessions(state?.username);
+			return { result: true };
+		}
+	},
+};
+
+return { 'netui.agent': methods };

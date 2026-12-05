@@ -1,0 +1,11 @@
+{
+	"netui": {
+		"description": "FlintStone: operating mode (router or access point), AdGuard Home status",
+		"read": { "ubus": { "flintstone.mode": [ "status" ], "flintstone.adguard": [ "status" ] } },
+		"write": { "ubus": { "flintstone.mode": [ "set", "confirm" ] } }
+	},
+	"netui-viewer": {
+		"description": "FlintStone: operating mode and AdGuard Home status, read only",
+		"read": { "ubus": { "flintstone.mode": [ "status" ], "flintstone.adguard": [ "status" ] } }
+	}
+}

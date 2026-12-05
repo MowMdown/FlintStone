@@ -1,0 +1,97 @@
+#!/bin/sh
+# FlintStone operating mode.
+#
+#   router  The Flint is the main router (stock).
+#   ap      Access point behind another router (e.g. an eero): every port, WAN
+#           included, joins br-lan; the address comes from that router's DHCP;
+#           no DHCP server, IPv6 announcements, firewall, multi-WAN or repeater.
+#           Devices on the Flint show up on the main router as its own.
+#
+#   mode ap | router | confirm | resume
+#
+# Switching to ap keeps the router-mode settings in $SAVED; `router` puts them
+# back. A switch to ap must be confirmed (netui's Keep button) within $TIMEOUT
+# seconds, or the Flint goes back to router mode by itself.
+# Based on netui-agent's access-point script (MIT, see netui/LICENSE).
+
+SAVED=/etc/flintstone/router
+PENDING=/etc/flintstone/pending
+TIMEOUT=600
+SELF=/usr/libexec/flintstone/mode
+
+reload_all() {
+	# After the ubus reply: the network reload drops the caller's connection.
+	(
+		sleep 2
+		/etc/init.d/odhcpd reload
+		/etc/init.d/dnsmasq reload
+		service network reload
+		wifi reload
+	) </dev/null >/dev/null 2>&1 &
+}
+
+# Go back to router mode unless confirmed in time; survives reboots via
+# /etc/init.d/flintstone-mode, which calls `resume`.
+start_timer() {
+	(
+		while [ -f "$PENDING" ]; do
+			[ "$(date +%s)" -ge "$(cat "$PENDING" 2>/dev/null || echo 0)" ] && { logger -t flintstone "access point mode not confirmed: back to router mode"; "$SELF" router; break; }
+			sleep 10
+		done
+	) </dev/null >/dev/null 2>&1 &
+}
+
+to_ap() {
+	[ -f "$SAVED/network" ] && return 0
+	br="$(uci show network 2>/dev/null | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n1)"
+	[ -n "$br" ] || { echo "No br-lan bridge in the network settings." >&2; exit 1; }
+	if uci show network 2>/dev/null | grep -q "=bridge-vlan$"; then
+		echo "The LAN uses VLANs. Remove them (Settings › Networks) before switching to access point mode." >&2
+		exit 1
+	fi
+	wan_dev="$(jsonfilter -i /etc/board.json -e '@.network.wan.device' 2>/dev/null)"
+
+	umask 077
+	rm -rf "$SAVED.new" && mkdir -p "$SAVED.new"
+	cp -p /etc/config/network /etc/config/dhcp "$SAVED.new/" || exit 1
+	uci -q show wireless.wanb_sta | sed 's/^/set /' >"$SAVED.new/wanb_sta.uci"
+	/etc/init.d/firewall enabled && : >"$SAVED.new/firewall-enabled"
+	/etc/init.d/mwan3 enabled 2>/dev/null && : >"$SAVED.new/mwan3-enabled"
+	mv "$SAVED.new" "$SAVED"
+
+	if [ -n "$wan_dev" ] && ! uci -q get "network.$br.ports" | tr ' ' '\n' | grep -qx "$wan_dev"; then
+		uci add_list "network.$br.ports=$wan_dev"
+	fi
+	for s in wan wan6 wanb; do uci -q delete "network.$s"; done
+	uci -q delete wireless.wanb_sta
+	uci set network.lan.proto='dhcp'
+	for o in ipaddr netmask gateway dns ip6assign broadcast; do uci -q delete "network.lan.$o"; done
+	uci set dhcp.lan.ignore='1'
+	uci set dhcp.lan.ra='disabled'
+	uci set dhcp.lan.dhcpv6='disabled'
+	uci set dhcp.lan.ndp='disabled'
+	uci commit network; uci commit dhcp; uci commit wireless
+
+	for s in firewall mwan3; do /etc/init.d/$s disable 2>/dev/null; /etc/init.d/$s stop 2>/dev/null; done
+	echo $(( $(date +%s) + TIMEOUT )) >"$PENDING"
+	start_timer
+	reload_all
+}
+
+to_router() {
+	[ -f "$SAVED/network" ] || { rm -f "$PENDING"; return 0; }
+	cp -p "$SAVED/network" "$SAVED/dhcp" /etc/config/ || exit 1
+	if [ -s "$SAVED/wanb_sta.uci" ]; then uci batch <"$SAVED/wanb_sta.uci" && uci commit wireless; fi
+	[ -f "$SAVED/firewall-enabled" ] && /etc/init.d/firewall enable && /etc/init.d/firewall restart
+	[ -f "$SAVED/mwan3-enabled" ] && /etc/init.d/mwan3 enable && (sleep 5; /etc/init.d/mwan3 restart) </dev/null >/dev/null 2>&1 &
+	rm -rf "$SAVED" "$PENDING"
+	reload_all
+}
+
+case "$1" in
+	ap) to_ap ;;
+	router) to_router ;;
+	confirm) rm -f "$PENDING" ;;
+	resume) [ -f "$PENDING" ] && start_timer ;;
+	*) echo "usage: mode ap|router|confirm|resume" >&2; exit 2 ;;
+esac

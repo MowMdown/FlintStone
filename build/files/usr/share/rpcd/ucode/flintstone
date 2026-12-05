@@ -1,0 +1,90 @@
+'use strict';
+// FlintStone operating mode for netui: router or access point (behind another
+// router). The switch itself is /usr/libexec/flintstone/mode.
+
+import { readfile, access, popen } from 'fs';
+import { cursor } from 'uci';
+
+const SAVED = '/etc/flintstone/router';
+const PENDING = '/etc/flintstone/pending';
+const MODE = '/usr/libexec/flintstone/mode';
+
+function status() {
+	const ap = !!access(`${SAVED}/network`);
+	const deadline = +trim(readfile(PENDING) ?? '') || 0;
+	// In AP mode: the address router mode will have again (for the link after switching back).
+	let router_ip = null;
+	if (ap) {
+		let ip = cursor(SAVED)?.get('network', 'lan', 'ipaddr');
+		if (type(ip) == 'array')
+			ip = ip[0];
+		router_ip = ip ? split(ip, '/')[0] : null;
+	}
+	return { mode: ap ? 'ap' : 'router', pending: ap && deadline ? deadline : null, now: time(), router_ip };
+}
+
+function run(arg) {
+	const p = popen(`${MODE} ${arg} 2>&1`);
+	if (!p)
+		return { error: 'cannot run the mode script' };
+	const out = trim(p.read('all') ?? '');
+	const code = p.close();
+	return code == 0 ? { result: true } : { error: out || `failed (${code})` };
+}
+
+// AdGuard Home: installed, running, and the ports in its config (the package's
+// paths and older/newer key names alike). Forcing DNS needs it on port 53.
+const AGH_INIT = '/etc/init.d/adguardhome';
+const AGH_CONFIGS = ['/etc/adguardhome.yaml', '/etc/adguardhome/adguardhome.yaml', '/etc/AdGuardHome/AdGuardHome.yaml', '/opt/AdGuardHome/AdGuardHome.yaml'];
+
+function agh_ports() {
+	for (let path in AGH_CONFIGS) {
+		const text = readfile(path);
+		if (!text)
+			continue;
+		let section = null, web = null, dns = null;
+		for (let line in split(text, '\n')) {
+			const top = match(line, /^([a-z_]+):/);
+			if (top) {
+				section = top[1];
+				const bp = match(line, /^bind_port:\s*([0-9]+)/);
+				if (bp) web = +bp[1];
+				continue;
+			}
+			const addr = match(line, /^\s+address:\s*\S*:([0-9]+)\s*$/);
+			if (section == 'http' && addr) web = +addr[1];
+			const port = match(line, /^\s+port:\s*([0-9]+)/);
+			if (section == 'dns' && port) dns = +port[1];
+		}
+		return { config: path, web_port: web, dns_port: dns };
+	}
+	return { config: null, web_port: null, dns_port: null };
+}
+
+function agh_status() {
+	if (!access(AGH_INIT))
+		return { installed: false, running: false };
+	const p = popen(`${AGH_INIT} running >/dev/null 2>&1; echo $?`);
+	const running = p ? trim(p.read('all') ?? '') == '0' : false;
+	p?.close();
+	return { installed: true, running, ...agh_ports() };
+}
+
+return {
+	'flintstone.adguard': {
+		status: { call: agh_status },
+	},
+	'flintstone.mode': {
+		status: { call: status },
+		set: {
+			args: { mode: '' },
+			call: function(req) {
+				const m = req.args.mode;
+				if (m != 'ap' && m != 'router')
+					return { error: 'mode must be ap or router' };
+				return status().mode == m ? { result: true } : run(m);
+			}
+		},
+		confirm: { call: () => run('confirm') },
+	}
+};
