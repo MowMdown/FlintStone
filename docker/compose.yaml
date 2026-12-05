@@ -31,7 +31,11 @@ services:
 
       # --- Router ------------------------------------------------------------
       HOSTNAME_SET: "FlintStone"
-      LAN_IP: "192.168.1.1"            # pick one that differs from the eero's LAN
+      # Router address/size. The router takes the first address (.1), not the
+      # network's own (.0). Must not overlap the eero's LAN (192.168.4.0/22 by
+      # default). Avoid 10.0.0.0/24 and 192.168.0-1.x: common elsewhere, they
+      # clash when you reach home over Tailscale or WireGuard from those networks.
+      LAN_IP: "10.42.0.1/16"
       TIMEZONE: "EST5EDT,M3.2.0,M11.1.0"   # POSIX form; UTC if empty
       ZONENAME: "America/New_York"     # name shown in netui
 

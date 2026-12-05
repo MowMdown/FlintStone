@@ -6,7 +6,8 @@
 #   ROUTER_PASSWORD  root and netui password (optional; else set them over ssh)
 #   NETUI_USER       netui login name (default netui)
 #   HOSTNAME_SET     router name (default FlintStone)
-#   LAN_IP           router address (default 192.168.1.1)
+#   LAN_IP           router address and network size, e.g. 10.42.0.1/16
+#                    (default 192.168.1.1/24; without /n the size is /24)
 #   TIMEZONE         e.g. "EST5EDT,M3.2.0,M11.1.0" (POSIX TZ) (default UTC)
 #   ZONENAME         e.g. America/New_York, shown in netui (optional)
 #   WIFI_SSID        WiFi name on both bands; turns WiFi on (default: off, stock)
@@ -117,6 +118,28 @@ for f in netboot.xyz.kpxe netboot.xyz.efi netboot.xyz-arm64.efi; do
 done
 chmod 644 "$files"/usr/share/flintstone/netboot/*
 
+# LAN_IP: a private address for the router, with an optional size (/8-/30),
+# that is not the network's first or last address. Sets lan_addr, lan_mask.
+check_lan() {
+	local v="$1" ip prefix a b c d n host
+	[[ "$v" =~ ^(([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}))(/([0-9]{1,2}))?$ ]] ||
+		die "LAN_IP=$v: write it like 192.168.8.1 or 10.42.0.1/16"
+	ip="${BASH_REMATCH[1]}"; a="${BASH_REMATCH[2]}"; b="${BASH_REMATCH[3]}"; c="${BASH_REMATCH[4]}"; d="${BASH_REMATCH[5]}"
+	prefix="${BASH_REMATCH[7]:-24}"
+	for n in $a $b $c $d; do [ "$n" -le 255 ] || die "LAN_IP=$v: $n is more than 255"; done
+	[ "$prefix" -ge 8 ] && [ "$prefix" -le 30 ] || die "LAN_IP=$v: the size must be /8 to /30"
+	if ! { [ "$a" = 10 ] || { [ "$a" = 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } || { [ "$a" = 192 ] && [ "$b" = 168 ]; }; }; then
+		die "LAN_IP=$v: use a private address (10.x.x.x, 172.16-31.x.x or 192.168.x.x)"
+	fi
+	n=$(( (a << 24) | (b << 16) | (c << 8) | d ))
+	host=$(( n & ((1 << (32 - prefix)) - 1) ))
+	[ "$host" -ne 0 ] || die "LAN_IP=$v is the network's own address; the router needs one inside it, e.g. ${a}.${b}.${c}.$((d + 1))/$prefix"
+	[ "$host" -ne $(( (1 << (32 - prefix)) - 1 )) ] || die "LAN_IP=$v is the network's broadcast address"
+	local m=$(( (0xffffffff << (32 - prefix)) & 0xffffffff ))
+	lan_addr="$ip"
+	lan_mask="$(( m >> 24 & 255 )).$(( m >> 16 & 255 )).$(( m >> 8 & 255 )).$(( m & 255 ))"
+}
+
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 echo "FlintStone ${FLINTSTONE_VERSION} (OpenWrt $OPENWRT, built $(date -u +%F))" >"$files/etc/flintstone_release"
 settings="$files/etc/uci-defaults/91-flintstone-settings"
@@ -128,8 +151,9 @@ settings="$files/etc/uci-defaults/91-flintstone-settings"
 	if [ -n "${ZONENAME:-}" ]; then echo "uci set system.@system[0].zonename=$(q "$ZONENAME")"; fi
 	echo 'uci commit system'
 	if [ -n "${LAN_IP:-}" ]; then
-		[[ "$LAN_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "LAN_IP=$LAN_IP is not an IPv4 address"
-		echo "uci set network.lan.ipaddr=$(q "$LAN_IP")"
+		check_lan "$LAN_IP"
+		echo "uci set network.lan.ipaddr=$(q "$lan_addr")"
+		echo "uci set network.lan.netmask=$(q "$lan_mask")"
 		echo 'uci commit network'
 	fi
 	if [ -n "${WIFI_SSID:-}" ]; then
