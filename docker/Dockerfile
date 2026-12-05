@@ -14,8 +14,10 @@ COPY build/files/ /flintstone/files/
 COPY build/packages.txt /flintstone/packages.txt
 COPY docker/entrypoint.sh /usr/local/bin/flintstone-build
 
-ARG FLINTSTONE_VERSION=dev
-ENV FLINTSTONE_VERSION=$FLINTSTONE_VERSION
+# A release tag (v1.2.0) or empty: the firmware is then named by its build date.
+ARG FLINTSTONE_VERSION=
+ARG FLINTSTONE_COMMIT=dev
+ENV FLINTSTONE_VERSION=$FLINTSTONE_VERSION FLINTSTONE_COMMIT=$FLINTSTONE_COMMIT
 
 VOLUME ["/out", "/cache"]
 ENTRYPOINT ["/usr/local/bin/flintstone-build"]

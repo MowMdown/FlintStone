@@ -103,7 +103,12 @@ if [ "$OPENWRT" = latest ]; then
 	OPENWRT="$(curl -fsSL "$DL/.versions.json" | jq -r .stable_version)" || die "cannot read the latest release from $DL"
 fi
 case "$OPENWRT" in 2[5-9].*) ;; *) die "OPENWRT=$OPENWRT: netui's packages are .apk, which needs OpenWrt 25.12 or later" ;; esac
-say "FlintStone ${FLINTSTONE_VERSION} · OpenWrt $OPENWRT · $PROFILE"
+# "FlintStone 2026.12.05 (OpenWrt 25.12.6, acae469)": a release tag if the
+# builder image has one, else the build date; the builder's commit, short.
+commit="${FLINTSTONE_COMMIT:-dev}"
+commit="${commit:0:7}"
+fs_version="${FLINTSTONE_VERSION:-$(date -u +%Y.%m.%d)}"
+say "FlintStone $fs_version · builder $commit · OpenWrt $OPENWRT · $PROFILE"
 
 # --- Image Builder (cached per release, checked against the release's sha256sums)
 base="$DL/releases/$OPENWRT/targets/$TARGET"
@@ -180,7 +185,7 @@ chmod 644 "$files"/usr/share/flintstone/netboot/*
 
 
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
-echo "FlintStone ${FLINTSTONE_VERSION} (OpenWrt $OPENWRT, built $(date -u +%F))" >"$files/etc/flintstone_release"
+echo "FlintStone $fs_version (OpenWrt $OPENWRT, $commit)" >"$files/etc/flintstone_release"
 # What the updater compares: this build's tag (the GitHub release's, when
 # published), its target, and where to look for newer ones.
 BUILD_TAG="$TARGET_NAME-$OPENWRT-$(date -u +%Y%m%d-%H%M%S)"
