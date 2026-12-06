@@ -6,6 +6,7 @@ import { formatBytes } from '../../lib/format';
 import { useDraft } from '../../lib/useDraft';
 import { Banner, Button, Card, Dot, Field, Spinner, ToggleRow } from '../../components/ui';
 import { PLAN } from './shared';
+import { useAddonRemoved } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 /** `on`: the saved setting, which the running apply is carrying out. */
@@ -48,11 +49,12 @@ function StatusLine({ on }: { on: boolean }) {
 export function AdBlockingCard({ filtered }: { filtered: boolean }) {
   const apply = useApply();
   const cfg = useUci('adblock-fast');
+  const removed = useAddonRemoved('adblock');
   const source = useMemo(() => (cfg.data ? adblockDraft(readAdblock(cfg.data)) : undefined), [cfg.data]);
   const { draft, dirty, reset, update } = useDraft<AdblockDraft | undefined>(source);
 
   if (cfg.isPending) return null;
-  if (!cfg.data) {
+  if (!cfg.data || removed) {
     return (
       <AddonCard addon="adblock" title="Ad blocking">Block ads and trackers for every device, without apps on them.</AddonCard>
     );

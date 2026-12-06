@@ -11,6 +11,7 @@ import { portalDraft, portalOps, readPortal, sessionLabel, validatePortal, SESSI
 import { formatBytes, formatDuration } from '../../lib/format';
 import { useDraft } from '../../lib/useDraft';
 import { Banner, Button, Card, Dot, Empty, Field, Spinner, ToggleRow } from '../../components/ui';
+import { useAddonRemoved } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 const PLAN = { returnTo: '/settings/networks' };
@@ -95,13 +96,14 @@ function Guests({ clients }: { clients: PortalClient[] }) {
 export function GuestPortalCard({ networks }: { networks: Network[] }) {
   const apply = useApply();
   const cfg = useUci('opennds');
+  const removed = useAddonRemoved('portal');
   const status = usePortalStatus(!!cfg.data);
   const portal = useMemo(() => (cfg.data ? readPortal(cfg.data, networks) : undefined), [cfg.data, networks]);
   const source = useMemo(() => (portal ? portalDraft(portal, networks) : undefined), [portal, networks]);
   const { draft, dirty, reset, update } = useDraft<PortalDraft | undefined>(source);
 
   if (cfg.isPending) return null;
-  if (!cfg.data) {
+  if (!cfg.data || removed) {
     return (
       <AddonCard addon="portal" title="Guest portal">Show guests a sign-in page before they get internet.</AddonCard>
     );

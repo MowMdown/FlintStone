@@ -365,6 +365,15 @@ describe('WiFi', () => {
       expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
     }
   });
+
+  it('offers the WiFi schedule to install once removed, though its edited config stays behind', async () => {
+    resetRouter({ wireless: wireless(), wifi_schedule: structuredClone(scheduleGet.values) });
+    seedPackages(router, '', { schedule: false });
+    renderApp('#/settings/wifi');
+    const c = (await screen.findByRole('heading', { name: /^WiFi Schedule\s*Not installed/ })).closest('section') as HTMLElement;
+    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+    expect(within(c).queryByText('Businesshours')).toBeNull();
+  });
 });
 
 describe('read-only users', () => {

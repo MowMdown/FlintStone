@@ -45,3 +45,9 @@ export const usePackages = (mac?: string, enabled = true) =>
     },
     queryFn: () => packagesStatus(mac),
   });
+
+/**
+ * The router says `addon` is not installed. Removing a package keeps config
+ * files the user changed, so a readable config alone does not mean installed.
+ */
+export const useAddonRemoved = (addon: AddonKey) => usePackages().data?.addons[addon]?.installed === false;

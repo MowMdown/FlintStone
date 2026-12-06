@@ -1,0 +1,63 @@
+# Builds FlintStone's package feed (feed/packages/*) for each router
+# architecture, signs it and publishes it on GitHub Pages, where routers'
+# apk finds it (build/files/etc/apk/keys/flintstone-feed.pem is its key).
+#
+# Needs: the FEED_KEY secret (the feed's private key, PEM) and Pages set to
+# "GitHub Actions" (Settings › Pages). Runs daily so packages that follow
+# upstream releases stay current.
+name: Build package feed
+
+on:
+  push:
+    branches: [main]
+    paths: ['feed/**', 'build/files/etc/apk/keys/**', '.github/workflows/feed.yml']
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        sdk: [mediatek-filogic-openwrt-25.12, x86-64-openwrt-25.12]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and sign
+        env:
+          FEED_KEY: ${{ secrets.FEED_KEY }}
+          FEED_REPO: ${{ github.repository }}
+        run: feed/build.sh ${{ matrix.sdk }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feed-${{ matrix.sdk }}
+          path: feed/out
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feed-*
+          merge-multiple: true
+          path: site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

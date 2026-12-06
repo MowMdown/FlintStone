@@ -20,6 +20,7 @@ function wan2Label(network: UciConfig | undefined): string | undefined {
   const m = readMultiWan(network, {});
   return m.source === 'usb' ? 'USB tethering' : m.source === 'wifi' || !m.port ? 'WiFi repeater' : m.port;
 }
+import { usePackages } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 const LUCI = '/cgi-bin/luci/admin';
@@ -48,6 +49,9 @@ export function InternetPage() {
   const qosify = useUci('qosify');
   const upnpd = useUci('upnpd');
   const ddns = useUci('ddns');
+  // Removing a package can leave its config behind: trust the router's package list too.
+  const pkgs = usePackages().data?.addons;
+  const gone = (a: 'multiwan' | 'upnp' | 'ddns') => pkgs?.[a]?.installed === false;
   // FlintStone: WAN2's status card.
   const mwan3 = useUci('mwan3');
   const wireless = useUci('wireless');
@@ -66,8 +70,8 @@ export function InternetPage() {
   const missing = (
     [
       [!sqm.data && !sqm.isPending && !qosify.data && !qosify.isPending, 'sqm', 'Smart Queues', 'Keep calls and games smooth while the connection is busy.'],
-      [!upnpd.data && !upnpd.isPending, 'upnp', 'UPnP', 'Let game consoles and apps open the ports they need.'],
-      [!ddns.data && !ddns.isPending, 'ddns', 'Dynamic DNS', 'Give your home a name that follows its changing address.'],
+      [(!upnpd.data && !upnpd.isPending) || gone('upnp'), 'upnp', 'UPnP', 'Let game consoles and apps open the ports they need.'],
+      [(!ddns.data && !ddns.isPending) || gone('ddns'), 'ddns', 'Dynamic DNS', 'Give your home a name that follows its changing address.'],
     ] as const
   ).filter(([gone]) => gone);
 
@@ -89,7 +93,7 @@ export function InternetPage() {
               </p>
             </Card>
           )}
-          {m2?.supported && m2.enabled && firewall.data && mwan3.data && (
+          {m2?.supported && m2.enabled && !gone('multiwan') && firewall.data && mwan3.data && (
             <Wan2StatusCard
               m={m2}
               live={live2}
@@ -104,8 +108,8 @@ export function InternetPage() {
           <MultiWanCard network={network.data} firewall={firewall.data} />
           <SpeedTestCard />
           {qosify.data ? <QosCard cfg={qosify.data} wan2={wan2Label(network.data)} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} />}
-          {upnpd.data && <UpnpCard cfg={upnpd.data} />}
-          {ddns.data && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}
+          {upnpd.data && !gone('upnp') && <UpnpCard cfg={upnpd.data} />}
+          {ddns.data && !gone('ddns') && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}
           {missing.map(([, addon, title, text]) => (
             <AddonCard key={addon} addon={addon} title={title}>
               {text}

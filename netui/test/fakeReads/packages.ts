@@ -14,7 +14,23 @@ interface State {
   status: PackagesStatus;
   /** The job finishes on the next status read. */
   pending?: { addon: AddonKey; action: 'install' | 'remove' };
+  /** Add-ons seeded or installed/removed by a job: their state is not inferred. */
+  set: Set<AddonKey>;
 }
+
+// An add-on whose config a test gave the gateway counts as installed, as on a
+// real router (the recorded idle status is from a bench without them).
+const CONFIG: Partial<Record<AddonKey, string>> = {
+  adblock: 'adblock-fast',
+  portal: 'opennds',
+  multiwan: 'mwan3',
+  usage: 'nlbwmon',
+  upnp: 'upnpd',
+  ddns: 'ddns',
+  schedule: 'wifi_schedule',
+  steering: 'usteer',
+  doh: 'https-dns-proxy',
+};
 
 const states = new WeakMap<FakeRouter, Map<string, State>>();
 
@@ -22,13 +38,16 @@ function stateOf(r: FakeRouter, mac: string): State {
   let m = states.get(r);
   if (!m) states.set(r, (m = new Map()));
   let s = m.get(mac);
-  if (!s) m.set(mac, (s = { status: structuredClone(idle) as PackagesStatus }));
+  if (!s) m.set(mac, (s = { status: structuredClone(idle) as PackagesStatus, set: new Set() }));
   return s;
 }
 
 export function seedPackages(r: FakeRouter, mac: string, addons: Partial<Record<AddonKey, boolean>>): void {
   const s = stateOf(r, mac);
-  for (const [k, v] of Object.entries(addons)) s.status.addons[k as AddonKey] = { installed: v };
+  for (const [k, v] of Object.entries(addons)) {
+    s.status.addons[k as AddonKey] = { installed: v };
+    s.set.add(k as AddonKey);
+  }
 }
 
 /** Free storage the router reports, KiB. */
@@ -49,12 +68,16 @@ export function packagesCall(router: FakeRouter, mac: string, method: string, ar
   }
   if (method !== 'status') return undefined;
   const out = structuredClone(s.status);
+  if (!mac)
+    for (const [a, cfg] of Object.entries(CONFIG) as [AddonKey, string][])
+      if (!s.set.has(a) && router.configs[cfg]) out.addons[a] = { installed: true };
   if (s.pending) {
     const { addon, action } = s.pending;
     s.pending = undefined;
     const done = structuredClone((installed as PackagesStatus).job!);
     s.status.job = { ...done, addon, action };
     s.status.addons[addon] = { installed: action === 'install' };
+    s.set.add(addon);
     if (addon === 'adblock' && action === 'install' && !mac) router.configs['adblock-fast'] = structuredClone((adblockConfig as UciGet).values);
   }
   return out;

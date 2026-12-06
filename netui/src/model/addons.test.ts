@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PackagesStatus } from '../api/types';
-import { ADDONS, fits, jobError, jobStep } from './addons';
+import { ADDONS, addonCleanupOps, fits, jobError, jobStep } from './addons';
 import installing from '../../test/fixtures/ubus/bench-v2/netui.packages.status.installing.json';
 import installed from '../../test/fixtures/ubus/bench-v2/netui.packages.status.installed.json';
 import noSpace from '../../test/fixtures/ubus/bench-v2/netui.packages.status.no-space.json';
@@ -54,3 +54,32 @@ describe('fits', () => {
   });
 });
 
+
+describe('addonCleanupOps', () => {
+  const sec = (name: string, type: string, v: Record<string, string | string[]> = {}) =>
+    ({ '.anonymous': false, '.index': 0, '.name': name, '.type': type, ...v });
+
+  it('deletes every WireGuard server and the VPN client before WireGuard goes', () => {
+    const network = {
+      lan: sec('lan', 'interface', { proto: 'static' }),
+      wg0: sec('wg0', 'interface', { proto: 'wireguard', listen_port: '51820' }),
+      p1: sec('p1', 'wireguard_wg0', { public_key: 'x' }),
+      vpnclient: sec('vpnclient', 'interface', { proto: 'wireguard' }),
+    };
+    const deleted = addonCleanupOps('wireguard', { network, firewall: {} })
+      .filter((o) => o.op === 'delete' && o.config === 'network')
+      .map((o) => (o as { section: string }).section);
+    expect(deleted).toEqual(expect.arrayContaining(['wg0', 'p1', 'vpnclient']));
+    expect(deleted).not.toContain('lan');
+  });
+
+  it('puts dnsmasq back on its own servers before DNS over HTTPS goes', () => {
+    const dhcp = { d: sec('d', 'dnsmasq', { server: ['127.0.0.1#5053'], doh_backup_server: ['9.9.9.9'] }) };
+    const ops = addonCleanupOps('doh', { network: {}, firewall: {}, dhcp, doh: {} });
+    expect(ops).toContainEqual(expect.objectContaining({ op: 'set', config: 'dhcp', section: 'd', values: expect.objectContaining({ server: ['9.9.9.9'] }) }));
+  });
+
+  it('waits for what it needs: nothing for Multi-WAN without its config', () => {
+    expect(addonCleanupOps('multiwan', { network: {}, firewall: {} })).toEqual([]);
+  });
+});

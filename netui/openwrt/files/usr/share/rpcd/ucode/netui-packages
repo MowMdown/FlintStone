@@ -6,8 +6,10 @@
 //                         current or last job (log tail, exit code).
 //   install {addon}       refresh the package lists, check there is room,
 //                         install, then the add-on's own follow-up.
-//   remove {addon}        uninstall (not the mesh WiFi package: that would
-//                         leave WiFi without hostapd's full build).
+//   remove {addon}        switch the feature off (stop and disable its
+//                         service), delete its settings, then uninstall (not
+//                         the mesh WiFi package: that would leave WiFi
+//                         without hostapd's full build).
 //
 // Installs take up to a few minutes and rpcd runs ucode in-process, so they
 // run as a detached job in /var/run/netui-packages. Packages come from the
@@ -17,7 +19,8 @@
 // Nothing switches on by surprise: openNDS gets a disabled config before it
 // is installed (it would otherwise put a sign-in page on the LAN), and
 // https-dns-proxy, which starts on install and takes over DNS, is stopped and
-// disabled until switched on in netui. Packages that add rpcd objects (UPnP,
+// disabled until switched on in netui. Every install ends with the feature's
+// own switch off (`quiet`), whatever settings were left behind. Packages that add rpcd objects (UPnP,
 // Dynamic DNS, WireGuard) are followed by an rpcd reload, which keeps sessions.
 
 'use strict';
@@ -36,24 +39,75 @@ const BASIC_WPAD = ['wpad-basic', 'wpad-basic-mbedtls', 'wpad-basic-openssl', 'w
 const TLS_LIBS = ['libustream-mbedtls', 'libustream-openssl', 'libustream-wolfssl',
 	'libustream-mbedtls20201210', 'libustream-openssl20201210', 'libustream-wolfssl20201210'];
 
+// Stop a service and keep it from starting at boot.
+const svc_off = (name) => `[ -x /etc/init.d/${name} ] && { /etc/init.d/${name} stop; /etc/init.d/${name} disable; }; true`;
+
+// `quiet`: run after every install, leaves the feature switched off.
+// `off`: run before a remove, switches the feature off; `conf`: its config
+// files (/etc/config), deleted before the package goes.
 const ADDONS = {
-	adblock: { packages: ['adblock-fast'] },
-	portal: { packages: ['opennds'], before: 'portal-off', after: 'rm -f /etc/config/opennds-opkg /etc/config/opennds.apk-new' },
-	multiwan: { packages: ['mwan3'] },
-	usage: { packages: ['nlbwmon'] },
-	sqm: { packages: ['sqm-scripts'] },
-	upnp: { packages: ['luci-app-upnp'], after: '/etc/init.d/rpcd reload' },
-	ddns: { packages: ['luci-app-ddns'], after: '/etc/init.d/rpcd reload' },
+	adblock: {
+		packages: ['adblock-fast'],
+		quiet: "uci -q set adblock-fast.config.enabled=0; uci commit adblock-fast; /etc/init.d/adblock-fast stop; true",
+		off: svc_off('adblock-fast'), conf: ['adblock-fast'],
+	},
+	portal: {
+		packages: ['opennds'], before: 'portal-off', after: 'rm -f /etc/config/opennds-opkg /etc/config/opennds.apk-new',
+		off: svc_off('opennds'), conf: ['opennds', 'opennds-opkg'],
+	},
+	multiwan: {
+		packages: ['mwan3'],
+		quiet: 'uci -q set mwan3.wanb.enabled=0; uci -q set mwan3.wanb6.enabled=0; uci commit mwan3; true',
+		off: svc_off('mwan3'), conf: ['mwan3'],
+	},
+	// Collects usage while installed: there is no switch to leave off. Its
+	// database goes too, only from a directory named for it.
+	usage: {
+		packages: ['nlbwmon'],
+		off: `d=$(uci -q get nlbwmon.@nlbwmon[0].database_directory); ${svc_off('nlbwmon')}; case "$d" in /*/nlbwmon) rm -rf "$d" ;; esac`,
+		conf: ['nlbwmon'],
+	},
+	sqm: { packages: ['sqm-scripts'], quiet: svc_off('sqm'), off: svc_off('sqm'), conf: ['sqm'] },
+	upnp: {
+		packages: ['luci-app-upnp'], after: '/etc/init.d/rpcd reload',
+		quiet: 'uci -q set upnpd.config.enabled=0; uci commit upnpd; /etc/init.d/miniupnpd stop; true',
+		off: svc_off('miniupnpd'), conf: ['upnpd'],
+	},
+	ddns: {
+		packages: ['luci-app-ddns'], after: '/etc/init.d/rpcd reload',
+		quiet: "for s in $(uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'); do uci set ddns.$s.enabled=0; done; uci commit ddns; /etc/init.d/ddns stop; true",
+		off: svc_off('ddns'), conf: ['ddns'],
+	},
+	// Its interfaces are network settings: netui deletes them first (model/addons.ts).
 	wireguard: { packages: ['luci-proto-wireguard', 'wireguard-tools', 'kmod-wireguard'], after: '/etc/init.d/rpcd reload' },
-	schedule: { packages: ['wifischedule'] },
-	steering: { packages: ['usteer'] },
+	// Off, and WiFi back on in case a schedule had switched it off.
+	schedule: {
+		packages: ['wifischedule'],
+		quiet: 'uci -q set wifi_schedule.@global[0].enabled=0; uci commit wifi_schedule; /usr/bin/wifi_schedule.sh cron; true',
+		off: 'uci -q set wifi_schedule.@global[0].enabled=0; uci commit wifi_schedule; /usr/bin/wifi_schedule.sh cron; /usr/bin/wifi_schedule.sh start; true',
+		conf: ['wifi_schedule'],
+	},
+	// usteer has no on/off option: off is band steering, roaming and a minimum signal all off.
+	steering: {
+		packages: ['usteer'],
+		quiet: "for s in $(uci -q show usteer | sed -n 's/^usteer\\.\\([^.=]*\\)=usteer$/\\1/p'); do uci set usteer.$s.band_steering_threshold=0; uci set usteer.$s.roam_scan_snr=0; uci set usteer.$s.roam_trigger_snr=0; uci set usteer.$s.min_snr=0; done; uci commit usteer; /etc/init.d/usteer restart; true",
+		off: svc_off('usteer'), conf: ['usteer'],
+	},
 	speedtest: { packages: ['librespeed-cli'], small: ['speedtestcpp'], check: ['librespeed-cli', 'speedtestcpp'] },
 	firmware: { packages: ['owut'] },
 	wol: { packages: ['etherwake'] },
-	doh: { packages: ['https-dns-proxy'], after: '/etc/init.d/https-dns-proxy stop; /etc/init.d/https-dns-proxy disable' },
+	// dnsmasq's DoH entries are network settings: netui removes them first.
+	doh: {
+		packages: ['https-dns-proxy'], after: '/etc/init.d/https-dns-proxy stop; /etc/init.d/https-dns-proxy disable',
+		off: svc_off('https-dns-proxy'), conf: ['https-dns-proxy'],
+	},
 	// FlintStone installs Tailscale's own build in /opt/tailscale (it updates itself), not the package.
 	tailscale: { packages: ['tailscale'], files: ['/opt/tailscale/tailscaled'], keep: true },
-	tunnel: { packages: ['cloudflared'] },
+	tunnel: {
+		packages: ['cloudflared'],
+		quiet: 'uci -q set cloudflared.config.enabled=0; uci commit cloudflared; /etc/init.d/cloudflared stop; true',
+		off: svc_off('cloudflared'), conf: ['cloudflared'],
+	},
 	// Removing the basic build stops the wpad service and installing the full one
 	// does not start it again: restart it, then bring the radios back.
 	mesh: { packages: ['wpad-mbedtls'], check: FULL_WPAD, replaces: BASIC_WPAD, after: '/etc/init.d/wpad restart; sleep 2; wifi', keep: true },
@@ -150,8 +204,14 @@ function script(mgr, action, addon, a, pkgs) {
 		}
 		if (a.after)
 			s += `echo "Finishing"\n${a.after}\n`;
+		if (a.quiet)
+			s += `echo "Leaving it switched off"\n${a.quiet}\n`;
 	}
 	else {
+		if (a.off)
+			s += `echo "Switching it off"\n${a.off}\n`;
+		if (a.conf)
+			s += `echo "Deleting its settings"\n${join('\n', map(a.conf, (c) => `rm -f '/etc/config/${c}' '/etc/config/${c}.apk-new'`))}\n`;
 		s += `echo "Removing ${join(', ', pkgs)}"\n`;
 		s += mgr == 'apk' ? `apk del ${quote_all(pkgs)} || return 1\n` : `opkg remove --autoremove ${quote_all(pkgs)} || return 1\n`;
 		if (a.after && match(a.after, /rpcd reload/))

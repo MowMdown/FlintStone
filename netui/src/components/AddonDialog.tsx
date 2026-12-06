@@ -4,7 +4,8 @@ import { addonJob, packagesKey, usePackages } from '../api/packages';
 import { useUci } from '../api/queries';
 import type { AddonKey } from '../api/types';
 import { useApply } from '../api/useApply';
-import { ADDONS, addonCleanupOps, fits, hasCleanup, jobError, jobStep } from '../model/addons';
+import { ADDONS, addonCleanupOps, CLEANUP_NEEDS, fits, hasCleanup, jobError, jobStep } from '../model/addons';
+import { useSwitch } from '../model/hooks';
 import { Modal } from './overlay';
 import { Banner, Button, Spinner } from './ui';
 
@@ -44,12 +45,33 @@ export function AddonDialog({
   const busy = started && !done && !failed && !error;
   const apply = useApply();
   const cleans = action === 'remove' && !mac && hasCleanup(addon);
+  const needs = cleans ? (CLEANUP_NEEDS[addon] ?? []) : [];
   const network = useUci('network', cleans);
   const firewall = useUci('firewall', cleans);
-  const loadingCleanup = cleans && (network.isPending || firewall.isPending);
+  const dhcp = useUci('dhcp', needs.includes('dhcp'));
+  const mwan3 = useUci('mwan3', needs.includes('mwan3'));
+  const wireless = useUci('wireless', needs.includes('wireless'));
+  const doh = useUci('https-dns-proxy', needs.includes('doh'));
+  const { sw } = useSwitch();
+  // A config that cannot be read (not there) is not waited for.
+  const waiting =
+    (cleans && (network.isPending || firewall.isPending)) ||
+    (needs.includes('dhcp') && dhcp.isPending) ||
+    (needs.includes('mwan3') && mwan3.isPending) ||
+    (needs.includes('wireless') && wireless.isPending) ||
+    (needs.includes('doh') && doh.isPending);
+  const loadingCleanup = cleans && (waiting || (needs.includes('sw') && !sw));
   const cleanup =
-    cleans && network.data && firewall.data
-      ? addonCleanupOps(addon, { network: network.data, firewall: firewall.data })
+    cleans && !loadingCleanup && network.data && firewall.data
+      ? addonCleanupOps(addon, {
+          network: network.data,
+          firewall: firewall.data,
+          dhcp: dhcp.data,
+          mwan3: mwan3.data,
+          wireless: wireless.data,
+          doh: doh.data,
+          sw,
+        })
       : [];
 
   // Layout effect: Preact runs plain effects a frame later, and a quick Close
@@ -110,11 +132,14 @@ export function AddonDialog({
               </p>
             ) : (
               <>
-                <p class="text-muted">Its settings stay on the router, so installing it again brings them back.</p>
+                <p class="text-muted">
+                  It is switched off and its settings are deleted before it is removed. Installing it again starts
+                  fresh, switched off.
+                </p>
                 {cleanup.length > 0 && (
                   <p class="text-muted">
-                    The network interface and firewall zone netui added for {info.label} are removed first; you review
-                    that change before anything happens.
+                    The network settings netui made for {info.label} are removed first; you review that change before
+                    anything happens.
                   </p>
                 )}
               </>

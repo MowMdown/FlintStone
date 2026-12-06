@@ -7,6 +7,7 @@ import { switchDoh } from '../../api/services';
 import { DOH_PROVIDERS, dohDraft, dohOps, dohSwitch, normalizeDoh, validateDoh, type DohDraft } from '../../model/doh';
 import { useDraft } from '../../lib/useDraft';
 import { Banner, Button, Card, Dot, Field, Pill, Spinner, ToggleRow } from '../../components/ui';
+import { useAddonRemoved } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 const PLAN = { returnTo: '/settings/routing' };
@@ -14,6 +15,7 @@ const PLAN = { returnTo: '/settings/routing' };
 /** DNS over HTTPS (https-dns-proxy). Without the package: what it does and how to get it. */
 export function DohCard({ dhcp }: { dhcp: UciConfig }) {
   const cfg = useUci('https-dns-proxy');
+  const removed = useAddonRemoved('doh');
   const apply = useApply();
   const doh = useMemo(() => (cfg.data ? normalizeDoh(cfg.data, dhcp) : undefined), [cfg.data, dhcp]);
   const source = useMemo(() => (doh ? dohDraft(doh) : undefined), [doh]);
@@ -23,7 +25,7 @@ export function DohCard({ dhcp }: { dhcp: UciConfig }) {
   const [error, setError] = useState<string>();
 
   if (cfg.isPending) return null;
-  if (!cfg.data) {
+  if (!cfg.data || removed) {
     return (
       <AddonCard addon="doh" title="DNS over HTTPS">Encrypts the router’s DNS lookups so your internet provider cannot see or change them.</AddonCard>
     );
