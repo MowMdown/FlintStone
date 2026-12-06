@@ -110,7 +110,7 @@ export function Wan2StatusCard({
     : m.idle
       ? `On standby: disconnected while WAN1 works. It joins ${ssid} as soon as WAN1 goes down.`
       : online
-        ? 'Awake because WAN1 went down, and carrying the traffic. It goes back on standby about a minute after WAN1 is back.'
+        ? undefined
         : `WAN1 is down: joining ${ssid}.`;
   const via =
     m.source === 'wifi' ? (
