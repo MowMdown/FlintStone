@@ -2,8 +2,7 @@
 # FlintStone: Tailscale from Tailscale's own static build in /opt/tailscale,
 # so `tailscale update` and auto-update work: they replace the binaries next
 # to tailscaled and restart this script (it must be named "tailscale").
-# Not in the image: downloaded after a firmware install or upgrade, which
-# keeps its state (/usr/libexec/flintstone/apps).
+# Kept across firmware upgrades (/lib/upgrade/keep.d/flintstone-apps).
 START=90
 STOP=10
 USE_PROCD=1

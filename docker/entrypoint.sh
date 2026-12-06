@@ -33,9 +33,8 @@
 #                    PUBLISH_REPO)
 #   NETBOOTXYZ_VERSION  netboot.xyz release for network boot, e.g. 2.0.88 (default: latest)
 #
-# AdGuard Home and Tailscale come from their own releases (the app layer), in
-# a tarball published next to the image that the router downloads into /opt
-# after a firmware install or upgrade: they update themselves. With
+# AdGuard Home and Tailscale come from their own releases into /opt (the app
+# layer): they update themselves and survive firmware upgrades. With
 # ROUTER_PASSWORD set, AdGuard Home is set up as the network's DNS (user
 # admin); without it, netui's AdGuard card runs AdGuard's own setup wizard.
 #
@@ -189,12 +188,9 @@ agh_base="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_VERS
 agh_sum="$(curl -fsSL "$agh_base/checksums.txt" | awk -v f="AdGuardHome_linux_$ARCH.tar.gz" '$2 ~ ("(^|/|\\*)" f "$") {print $1}')"
 [ -n "$agh_sum" ] || die "no AdGuard Home checksum for linux_$ARCH in $AGH_VERSION"
 fetch_verified "$agh_base/AdGuardHome_linux_$ARCH.tar.gz" "$agh_sum" /tmp/agh.tgz
-# The programs go in a tarball published next to the image, not in it: the
-# router downloads it after a firmware install or upgrade (apps install).
-apps="$work/apps"
-rm -rf "$apps" && mkdir -p "$apps/opt/adguardhome" "$apps/opt/tailscale" "$files/opt/adguardhome"
-tar -xzf /tmp/agh.tgz -C "$apps/opt/adguardhome" --strip-components=2 ./AdGuardHome/AdGuardHome
-chmod 755 "$apps/opt/adguardhome/AdGuardHome"
+mkdir -p "$files/opt/adguardhome"
+tar -xzf /tmp/agh.tgz -C "$files/opt/adguardhome" --strip-components=2 ./AdGuardHome/AdGuardHome
+chmod 755 "$files/opt/adguardhome/AdGuardHome"
 
 track="${TAILSCALE_TRACK:-stable}"
 ts_json="$(curl -fsSL "https://pkgs.tailscale.com/$track/?mode=json")" || die "cannot read Tailscale's $track releases"
@@ -203,11 +199,9 @@ ts_file="$(printf '%s' "$ts_json" | jq -r --arg a "$ARCH" '.Tarballs[$a]')"
 say "Tailscale $ts_file"
 ts_sum="$(curl -fsSL "https://pkgs.tailscale.com/$track/$ts_file.sha256" | cut -d' ' -f1)"
 fetch_verified "https://pkgs.tailscale.com/$track/$ts_file" "$ts_sum" /tmp/ts.tgz
-tar -xzf /tmp/ts.tgz -C "$apps/opt/tailscale" --strip-components=1 --wildcards '*/tailscale' '*/tailscaled'
-chmod 755 "$apps/opt/tailscale/tailscale" "$apps/opt/tailscale/tailscaled"
-APPS="flintstone-apps-$TARGET_NAME.tar.gz"
-tar -czf "$work/$APPS" --owner=0 --group=0 -C "$apps" opt
-APPS_SHA256="$(sha256sum "$work/$APPS" | cut -d' ' -f1)"
+mkdir -p "$files/opt/tailscale"
+tar -xzf /tmp/ts.tgz -C "$files/opt/tailscale" --strip-components=1 --wildcards '*/tailscale' '*/tailscaled'
+chmod 755 "$files/opt/tailscale/tailscale" "$files/opt/tailscale/tailscaled"
 
 # --- Network boot: netboot.xyz's iPXE loaders (BIOS, UEFI x86-64, UEFI arm64),
 # served over TFTP by dnsmasq when turned on (flintstone.netboot). They only
@@ -239,8 +233,6 @@ BUILD_TAG="$TARGET_NAME-$OPENWRT-$(date -u +%Y%m%d-%H%M%S)"
 	echo "TARGET=$TARGET_NAME"
 	echo "OPENWRT=$OPENWRT"
 	echo "REPO=$UPDATE_REPO"
-	echo "APPS=$APPS"
-	echo "APPS_SHA256=$APPS_SHA256"
 } >"$files/etc/flintstone_build"
 settings="$files/etc/uci-defaults/91-flintstone-settings"
 {
@@ -399,7 +391,6 @@ dest="/out/$OPENWRT${VM:+-vm}"
 rm -rf "$dest" && mkdir -p "$dest"
 cp "$work"/bin-out/*"$PROFILE"* "$dest/"
 cp "$work"/bin-out/*.manifest "$dest/" 2>/dev/null || true
-cp "$work/$APPS" "$dest/"
 mkdir -p "$dest/extra" && cp /flintstone/packages/netui-agent*.apk "$dest/extra/" 2>/dev/null || true
 say "Done: $dest"
 ls -l "$dest"
@@ -410,7 +401,7 @@ if [ -n "${PUBLISH_REPO:-}" ]; then
 	else img="$(ls "$dest"/*-squashfs-sysupgrade.bin | head -n1)"; fi
 	[ -f "$img" ] || die "no image to publish in $dest"
 	name="$(basename "$img")"
-	(cd "$dest" && sha256sum "$name" "$APPS") >"$dest/sha256sums"
+	(cd "$dest" && sha256sum "$name") >"$dest/sha256sums"
 	say "Publishing $BUILD_TAG to $PUBLISH_REPO"
 	# No retries here: creating a release twice would fail the second time.
 	api() { command curl --connect-timeout 20 --max-time 1200 -fsS -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
@@ -418,7 +409,7 @@ if [ -n "${PUBLISH_REPO:-}" ]; then
 		--arg body "$(cat "$files/etc/flintstone_release")" '{tag_name: $tag, name: $name, body: $body}')"
 	rel="$(api -X POST "https://api.github.com/repos/$PUBLISH_REPO/releases" -d "$body")" || die "cannot create the release in $PUBLISH_REPO"
 	id="$(printf '%s' "$rel" | jq -r .id)"
-	for f in "$img" "$dest/$APPS" "$dest/sha256sums"; do
+	for f in "$img" "$dest/sha256sums"; do
 		api -X POST -H "Content-Type: application/octet-stream" --data-binary @"$f" \
 			"https://uploads.github.com/repos/$PUBLISH_REPO/releases/$id/assets?name=$(basename "$f")" >/dev/null ||
 			die "cannot upload $(basename "$f")"

@@ -8,4 +8,8 @@ flintstone_free_restore() {
 	rm -f /tmp/sysupgrade.tar
 }
 
-[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main flintstone_free_restore
+# Only after the restore (do_mount_root, already in the list): should a newer
+# OpenWrt move it after this file, the tar is left for done, as in stock.
+case " $preinit_main_hook " in
+*" do_mount_root "*) boot_hook_add preinit_main flintstone_free_restore ;;
+esac

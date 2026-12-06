@@ -1,6 +1,5 @@
-# FlintStone app settings (also in settings backups). AdGuard Home's data is
-# kept over upgrades by /lib/upgrade/flintstone.sh; the programs are
-# downloaded again (/usr/libexec/flintstone/apps).
+# FlintStone app settings (also in settings backups). The programs and their
+# data are kept over upgrades by /lib/upgrade/flintstone.sh.
 /opt/adguardhome/AdGuardHome.yaml
 /etc/tailscale/
 # FlintStone's own state: installed marker, access point mode's saved router
