@@ -133,8 +133,8 @@ export function AddonDialog({
             ) : (
               <>
                 <p class="text-muted">
-                  It is switched off and its settings are deleted before it is removed. Installing it again starts
-                  fresh, switched off.
+                  It is switched off before it is removed. Its settings stay on the router, switched off, so installing
+                  it again brings them back without turning anything on.
                 </p>
                 {cleanup.length > 0 && (
                   <p class="text-muted">

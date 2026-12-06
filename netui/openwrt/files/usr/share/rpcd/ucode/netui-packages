@@ -40,43 +40,45 @@ const TLS_LIBS = ['libustream-mbedtls', 'libustream-openssl', 'libustream-wolfss
 	'libustream-mbedtls20201210', 'libustream-openssl20201210', 'libustream-wolfssl20201210'];
 
 // Stop a service and keep it from starting at boot.
-const svc_off = (name) => `[ -x /etc/init.d/${name} ] && { /etc/init.d/${name} stop; /etc/init.d/${name} disable; }; true`;
+const svc_off = (name) => `[ -x /etc/init.d/${name} ] && { /etc/init.d/${name} stop; /etc/init.d/${name} disable; }`;
 
 // `quiet`: run after every install, leaves the feature switched off.
-// `off`: run before a remove, switches the feature off; `conf`: its config
-// files (/etc/config), deleted before the package goes.
+// `off` runs before a remove: the feature switched off in its own settings
+// (kept, so installing it again brings them back without turning anything
+// on) and its service stopped. Network changes netui made for an add-on
+// (WAN2, DNS over HTTPS, WireGuard, Tailscale) are undone by netui first,
+// through apply/rollback (model/addons.ts).
 const ADDONS = {
 	adblock: {
 		packages: ['adblock-fast'],
 		quiet: "uci -q set adblock-fast.config.enabled=0; uci commit adblock-fast; /etc/init.d/adblock-fast stop; true",
-		off: svc_off('adblock-fast'), conf: ['adblock-fast'],
+		off: `uci -q set adblock-fast.config.enabled=0; uci commit adblock-fast; ${svc_off('adblock-fast')}; true`,
 	},
 	portal: {
 		packages: ['opennds'], before: 'portal-off', after: 'rm -f /etc/config/opennds-opkg /etc/config/opennds.apk-new',
-		off: svc_off('opennds'), conf: ['opennds', 'opennds-opkg'],
+		off: `for s in $(uci -q show opennds | sed -n 's/^opennds\\.\\([^.=]*\\)=opennds$/\\1/p'); do uci set opennds.$s.enabled=0; done; uci commit opennds; ${svc_off('opennds')}; true`,
 	},
 	multiwan: {
 		packages: ['mwan3'],
 		quiet: 'uci -q set mwan3.wanb.enabled=0; uci -q set mwan3.wanb6.enabled=0; uci commit mwan3; true',
-		off: svc_off('mwan3'), conf: ['mwan3'],
+		off: `${svc_off('mwan3')}; true`,
 	},
-	// Collects usage while installed: there is no switch to leave off. Its
-	// database goes too, only from a directory named for it.
-	usage: {
-		packages: ['nlbwmon'],
-		off: `d=$(uci -q get nlbwmon.@nlbwmon[0].database_directory); ${svc_off('nlbwmon')}; case "$d" in /*/nlbwmon) rm -rf "$d" ;; esac`,
-		conf: ['nlbwmon'],
+	// No on/off option: stopped, its history kept.
+	usage: { packages: ['nlbwmon'], off: `${svc_off('nlbwmon')}; true` },
+	sqm: {
+		packages: ['sqm-scripts'],
+		quiet: `${svc_off('sqm')}; true`,
+		off: `for s in $(uci -q show sqm | sed -n 's/^sqm\\.\\([^.=]*\\)=queue$/\\1/p'); do uci set sqm.$s.enabled=0; done; uci commit sqm; ${svc_off('sqm')}; true`,
 	},
-	sqm: { packages: ['sqm-scripts'], quiet: svc_off('sqm'), off: svc_off('sqm'), conf: ['sqm'] },
 	upnp: {
 		packages: ['luci-app-upnp'], after: '/etc/init.d/rpcd reload',
 		quiet: 'uci -q set upnpd.config.enabled=0; uci commit upnpd; /etc/init.d/miniupnpd stop; true',
-		off: svc_off('miniupnpd'), conf: ['upnpd'],
+		off: `uci -q set upnpd.config.enabled=0; uci commit upnpd; ${svc_off('miniupnpd')}; true`,
 	},
 	ddns: {
 		packages: ['luci-app-ddns'], after: '/etc/init.d/rpcd reload',
 		quiet: "for s in $(uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'); do uci set ddns.$s.enabled=0; done; uci commit ddns; /etc/init.d/ddns stop; true",
-		off: svc_off('ddns'), conf: ['ddns'],
+		off: `for s in $(uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'); do uci set ddns.$s.enabled=0; done; uci commit ddns; ${svc_off('ddns')}; true`,
 	},
 	// Its interfaces are network settings: netui deletes them first (model/addons.ts).
 	wireguard: { packages: ['luci-proto-wireguard', 'wireguard-tools', 'kmod-wireguard'], after: '/etc/init.d/rpcd reload' },
@@ -85,13 +87,13 @@ const ADDONS = {
 		packages: ['wifischedule'],
 		quiet: 'uci -q set wifi_schedule.@global[0].enabled=0; uci commit wifi_schedule; /usr/bin/wifi_schedule.sh cron; true',
 		off: 'uci -q set wifi_schedule.@global[0].enabled=0; uci commit wifi_schedule; /usr/bin/wifi_schedule.sh cron; /usr/bin/wifi_schedule.sh start; true',
-		conf: ['wifi_schedule'],
 	},
-	// usteer has no on/off option: off is band steering, roaming and a minimum signal all off.
+	// usteer has no on/off option: `quiet` turns band steering, roaming and a
+	// minimum signal off; a remove stops it, WiFi's own roaming settings stay.
 	steering: {
 		packages: ['usteer'],
 		quiet: "for s in $(uci -q show usteer | sed -n 's/^usteer\\.\\([^.=]*\\)=usteer$/\\1/p'); do uci set usteer.$s.band_steering_threshold=0; uci set usteer.$s.roam_scan_snr=0; uci set usteer.$s.roam_trigger_snr=0; uci set usteer.$s.min_snr=0; done; uci commit usteer; /etc/init.d/usteer restart; true",
-		off: svc_off('usteer'), conf: ['usteer'],
+		off: `${svc_off('usteer')}; true`,
 	},
 	speedtest: { packages: ['librespeed-cli'], small: ['speedtestcpp'], check: ['librespeed-cli', 'speedtestcpp'] },
 	firmware: { packages: ['owut'] },
@@ -99,14 +101,14 @@ const ADDONS = {
 	// dnsmasq's DoH entries are network settings: netui removes them first.
 	doh: {
 		packages: ['https-dns-proxy'], after: '/etc/init.d/https-dns-proxy stop; /etc/init.d/https-dns-proxy disable',
-		off: svc_off('https-dns-proxy'), conf: ['https-dns-proxy'],
+		off: `${svc_off('https-dns-proxy')}; true`,
 	},
 	// FlintStone installs Tailscale's own build in /opt/tailscale (it updates itself), not the package.
 	tailscale: { packages: ['tailscale'], files: ['/opt/tailscale/tailscaled'], keep: true },
 	tunnel: {
 		packages: ['cloudflared'],
 		quiet: 'uci -q set cloudflared.config.enabled=0; uci commit cloudflared; /etc/init.d/cloudflared stop; true',
-		off: svc_off('cloudflared'), conf: ['cloudflared'],
+		off: `uci -q set cloudflared.config.enabled=0; uci commit cloudflared; ${svc_off('cloudflared')}; true`,
 	},
 	// Removing the basic build stops the wpad service and installing the full one
 	// does not start it again: restart it, then bring the radios back.
@@ -225,8 +227,6 @@ function script(mgr, action, addon, a, pkgs) {
 	else {
 		if (a.off)
 			s += `echo "Switching it off"\n${a.off}\n`;
-		if (a.conf)
-			s += `echo "Deleting its settings"\n${join('\n', map(a.conf, (c) => `rm -f '/etc/config/${c}' '/etc/config/${c}.apk-new'`))}\n`;
 		s += `echo "Removing ${join(', ', pkgs)}"\n`;
 		s += mgr == 'apk' ? `apk del ${quote_all(pkgs)} || return 1\n` : `opkg remove --autoremove ${quote_all(pkgs)} || return 1\n`;
 		if (a.after && match(a.after, /rpcd reload/))

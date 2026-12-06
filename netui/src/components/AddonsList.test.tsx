@@ -5,7 +5,6 @@ import { recorded, seedDevices } from '../../test/fakeReads/devices';
 import { seedImages } from '../../test/fakeReads/images';
 import { seedPackages } from '../../test/fakeReads/packages';
 import { renderApp } from '../../test/renderApp';
-import { applyReviewed } from '../../test/applyFlow';
 import { wireless } from '../../test/wireless';
 import type { UciGet } from '../api/types';
 import scheduleGet from '../../test/fixtures/ubus/dl-wrx36/plain/uci.get.wifi_schedule.json';
@@ -35,12 +34,12 @@ describe('Add-ons on the System page', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(16);
   });
 
-  it('removes one, after saying it is switched off and its settings deleted', async () => {
+  it('removes one, after saying it is switched off and its settings stay', async () => {
     seedPackages(router, '', { wol: true });
     const list = await systemList();
     fireEvent.click(within(list).getByRole('button', { name: 'Remove Wake-on-LAN' }));
     const dialog = await screen.findByRole('dialog', { name: 'Remove Wake-on-LAN?' });
-    expect(dialog.textContent).toMatch(/switched off and its settings are deleted/);
+    expect(dialog.textContent).toMatch(/switched off before it is removed. Its settings stay/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     expect(await within(dialog).findByText('Wake-on-LAN is removed.', {}, { timeout: 8000 })).toBeTruthy();
     expect(await within(list).findByRole('button', { name: 'Install Wake-on-LAN' })).toBeTruthy();
