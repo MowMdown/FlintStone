@@ -4,7 +4,7 @@
 
 import type { Client } from './clients';
 import { displayName } from './clients';
-import type { MultiWan } from './multiwan';
+import { wan2State, type MultiWan, type Wan2State } from './multiwan';
 import type { SystemSummary, Uplink } from './network';
 import { networkLabel } from './network';
 import type { Switch, SwitchPort } from './ports';
@@ -193,8 +193,7 @@ export interface TopoWan2 {
   gateway?: string;
   /** How WAN2 connects: a port, a WiFi network, or USB. */
   via: string;
-  /** A standby repeater, disconnected while WAN1 works. */
-  idle: boolean;
+  state: Wan2State;
   /** What goes out WAN1, and WAN2. */
   wan1: string[];
   wan2: string[];
@@ -212,18 +211,26 @@ export function topoWan2(
     m.mode === 'balance'
       ? ['Shares new connections with WAN2', 'Shares new connections with WAN1']
       : m.mode === 'failover'
-        ? ['Everything while it is up', m.idle ? 'On standby: connects while WAN1 is down' : 'Takes over while WAN1 is down']
+        ? [
+            'Everything while it is up',
+            m.idle
+              ? 'On standby: connects while WAN1 is down'
+              : m.standby
+                ? 'Awake while WAN1 is down: carries everything'
+                : 'Takes over while WAN1 is down',
+          ]
         : ['As the multi-WAN rules choose', 'As the multi-WAN rules choose'];
   const always = (choices: WanChoice[]) => {
     const names = pinned.filter((p) => choices.includes(p.choice)).map((p) => name(p.mac));
     return names.length ? [`Always: ${count(names.length, 'device', 'devices')}: ${some(names)}`] : [];
   };
+  const online = !!up?.up && !!up.gateway;
   return {
-    online: !!up?.up && !!up.gateway,
+    online,
     address: up?.address,
     gateway: up?.gateway,
     via: m.source === 'wifi' ? `WiFi “${m.ssid ?? ''}”` : m.source === 'usb' ? 'USB phone or modem' : `Port ${m.port ?? '?'}`,
-    idle: m.idle,
+    state: wan2State(m, online),
     wan1: [role1, ...always(['wan1', 'wan1_only'])],
     wan2: [role2, ...always(['wan2', 'wan2_only'])],
   };

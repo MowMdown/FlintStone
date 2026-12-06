@@ -194,7 +194,7 @@ describe('topoVpn', () => {
 });
 
 describe('topoWan2', () => {
-  const m = { supported: true, enabled: true, source: 'port', port: 'lan4', mode: 'failover', idle: false } as MultiWan;
+  const m = { supported: true, enabled: true, source: 'port', port: 'lan4', mode: 'failover', standby: false, idle: false } as MultiWan;
   const up: Uplink = { name: 'wanb', up: true, proto: 'dhcp', address: '192.168.8.20', gateway: '192.168.8.1', dns: [] };
   const name = (mac: string) => (mac === 'aa:bb:cc:dd:ee:01' ? 'TV' : mac);
 
@@ -213,22 +213,28 @@ describe('topoWan2', () => {
       address: '192.168.8.20',
       gateway: '192.168.8.1',
       via: 'Port lan4',
-      idle: false,
+      state: 'online',
       wan1: ['Everything while it is up', 'Always: 1 device: aa:bb:cc:dd:ee:02'],
       wan2: ['Takes over while WAN1 is down', 'Always: 1 device: TV'],
     });
   });
 
-  it('balance, and a standby repeater', () => {
+  it('balance, and a standby repeater waiting, waking and awake', () => {
     expect(topoWan2({ ...m, mode: 'balance' }, up, [], name)).toMatchObject({
       wan1: ['Shares new connections with WAN2'],
       wan2: ['Shares new connections with WAN1'],
     });
     expect(topoWan2({ ...m, source: 'wifi', ssid: 'Phone', idle: true }, undefined, [], name)).toMatchObject({
       online: false,
-      idle: true,
+      state: 'standby',
       via: 'WiFi “Phone”',
       wan2: ['On standby: connects while WAN1 is down'],
     });
+    const repeater = { ...m, source: 'wifi', ssid: 'Phone', standby: true } as MultiWan;
+    expect(topoWan2(repeater, undefined, [], name)).toMatchObject({
+      state: 'waking',
+      wan2: ['Awake while WAN1 is down: carries everything'],
+    });
+    expect(topoWan2(repeater, up, [], name)).toMatchObject({ state: 'online' });
   });
 });

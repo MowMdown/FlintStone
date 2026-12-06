@@ -157,7 +157,7 @@ function StatusPill({ s }: { s?: MwanInterfaceStatus }) {
   );
 }
 
-function MultiWanDrawer({
+export function MultiWanDrawer({
   mwan3,
   network,
   firewall,

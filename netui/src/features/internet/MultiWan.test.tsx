@@ -52,6 +52,11 @@ describe('multi-WAN', () => {
     } as never;
     const c = await card();
     expect(await within(c).findByText('Standby')).toBeTruthy();
+    // WAN2's own card stays, and says it is waiting.
+    const w2 = (await screen.findByRole('heading', { name: 'Secondary (WAN2)' })).closest('section') as HTMLElement;
+    expect(within(w2).getByText('Standby')).toBeTruthy();
+    expect(within(w2).getByText('Waiting for WAN1 to go down')).toBeTruthy();
+    expect(within(w2).getByText(/joins “Cafe” as soon as WAN1 goes down/)).toBeTruthy();
   });
 
   it('FlintStone: shows standby, not a lost connection, while the repeater waits to go idle', async () => {
@@ -65,6 +70,31 @@ describe('multi-WAN', () => {
     const c = await card();
     expect(await within(c).findByText('Standby')).toBeTruthy();
     expect(within(c).queryByText('No connection')).toBeNull();
+  });
+
+  it('FlintStone: shows WAN2 in a status card like WAN1, with Edit opening the multi-WAN editor', async () => {
+    const r = router;
+    r.configs.network!.wanb = { '.name': 'wanb', '.type': 'interface', '.anonymous': false, '.index': 90, proto: 'dhcp', device: 'eth4' } as never;
+    r.configs.mwan3!.wanb!.enabled = '1';
+    const dump = r.live.ifaceDump;
+    r.live.ifaceDump = () => {
+      const d = dump() as { interface: unknown[] };
+      d.interface.push({
+        interface: 'wanb', up: true, pending: false, available: true, uptime: 125, l3_device: 'eth4', device: 'eth4', proto: 'dhcp',
+        'ipv4-address': [{ address: '198.51.100.7', mask: 24 }], 'ipv6-address': [],
+        route: [{ target: '0.0.0.0', mask: 0, nexthop: '198.51.100.1' }], 'dns-server': ['198.51.100.53'],
+      });
+      return d;
+    };
+    renderApp('#/settings/internet');
+    const c = (await screen.findByRole('heading', { name: 'Secondary (WAN2)' })).closest('section') as HTMLElement;
+    expect(await within(c).findByText('198.51.100.7')).toBeTruthy();
+    expect(within(c).getByText('198.51.100.1')).toBeTruthy();
+    expect(within(c).getByText('198.51.100.53')).toBeTruthy();
+    expect(within(c).getByText('eth4')).toBeTruthy();
+    expect(within(c).getByText('Online')).toBeTruthy();
+    fireEvent.click(within(c).getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByRole('complementary', { name: /WAN2/ })).toBeTruthy();
   });
 
   it('removes WAN2 and gives the port back to the LAN', async () => {
