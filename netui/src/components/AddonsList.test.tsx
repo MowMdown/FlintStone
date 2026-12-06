@@ -5,6 +5,12 @@ import { recorded, seedDevices } from '../../test/fakeReads/devices';
 import { seedImages } from '../../test/fakeReads/images';
 import { seedPackages } from '../../test/fakeReads/packages';
 import { renderApp } from '../../test/renderApp';
+import { applyReviewed } from '../../test/applyFlow';
+import { wireless } from '../../test/wireless';
+import type { UciGet } from '../api/types';
+import scheduleGet from '../../test/fixtures/ubus/dl-wrx36/plain/uci.get.wifi_schedule.json';
+
+const schedule: UciGet = scheduleGet;
 
 vi.mock('../api/ubus', async (orig) => (await import('../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -48,13 +54,22 @@ describe('Add-ons on the System page', () => {
     expect(within(list).queryByText('Tailscale')).toBeNull();
   });
 
-  it('does not list Tailscale on FlintStone, which has it built in', async () => {
-    seedImages(router);
-    seedPackages(router, '', { tailscale: true, wol: true });
+  it('turns a removed add-on card back to "Not installed", though its settings stay', async () => {
+    resetRouter({ wireless: wireless(), wifi_schedule: structuredClone(schedule.values) });
+    seedPackages(router, '', { schedule: true });
     const list = await systemList();
-    await within(list).findByRole('button', { name: 'Remove Wake-on-LAN' });
-    expect(within(list).queryByText('Tailscale')).toBeNull();
-  });
+    fireEvent.click(within(list).getByRole('button', { name: 'Remove WiFi schedules' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove WiFi schedules?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(dialog).findByText('WiFi schedules is removed.', {}, { timeout: 8000 })).toBeTruthy();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    // The package's edited config is still on the router.
+    expect(router.configs.wifi_schedule).toBeDefined();
+    window.location.hash = '#/settings/wifi';
+    const card = (await screen.findByRole('heading', { name: /^WiFi Schedule\s*Not installed/ })).closest('section') as HTMLElement;
+    expect(within(card).getByRole('button', { name: 'Install' })).toBeTruthy();
+    expect(within(card).queryByText('Businesshours')).toBeNull();
+  }, 15_000);
 
   it('never offers to remove the full WiFi package', async () => {
     seedPackages(router, '', { mesh: true });
