@@ -1,6 +1,7 @@
 import { useMemo } from 'preact/hooks';
 import type { UciConfig } from '../../api/types';
 import { useUci } from '../../api/queries';
+import { useAddonRemoved } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 import { useApply } from '../../api/useApply';
 import {
@@ -144,9 +145,10 @@ function ScheduleForm({
  */
 export function ScheduleCard({ sel, setSel }: { sel: string | null; setSel: (s: string | null) => void }) {
   const q = useUci('wifi_schedule');
+  const removed = useAddonRemoved('schedule');
   const apply = useApply();
   const schedule = useMemo(() => (q.data ? normalizeSchedule(q.data) : undefined), [q.data]);
-  if (q.error) {
+  if (q.error || removed) {
     return (
       <AddonCard addon="schedule" title="WiFi Schedule">
         Turn WiFi off and on at set times, for example overnight.

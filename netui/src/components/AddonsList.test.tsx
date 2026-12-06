@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/preact';
 import { resetRouter, router } from '../../test/fakeRouter';
 import { recorded, seedDevices } from '../../test/fakeReads/devices';
+import { seedImages } from '../../test/fakeReads/images';
 import { seedPackages } from '../../test/fakeReads/packages';
 import { renderApp } from '../../test/renderApp';
 import { applyReviewed } from '../../test/applyFlow';
@@ -58,6 +59,14 @@ describe('Add-ons on the System page', () => {
     expect(router.configs.firewall!.netui_tailscale_zone).toBeUndefined();
     expect(await within(dialog).findByText('Tailscale is removed.', {}, { timeout: 8000 })).toBeTruthy();
   }, 15_000);
+
+  it('does not list Tailscale on FlintStone, which has it built in', async () => {
+    seedImages(router);
+    seedPackages(router, '', { tailscale: true, wol: true });
+    const list = await systemList();
+    await within(list).findByRole('button', { name: 'Remove Wake-on-LAN' });
+    expect(within(list).queryByText('Tailscale')).toBeNull();
+  });
 
   it('never offers to remove the full WiFi package', async () => {
     seedPackages(router, '', { mesh: true });

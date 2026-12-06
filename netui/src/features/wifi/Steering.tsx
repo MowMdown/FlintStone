@@ -1,7 +1,7 @@
 import { useMemo } from 'preact/hooks';
 import { useUci } from '../../api/queries';
 import { useApply } from '../../api/useApply';
-import { usePackages } from '../../api/packages';
+import { useAddonRemoved, usePackages } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 import { MIN_SIGNAL_CHOICES, ROAM_TRIGGER_DBM, readSteering, steeringOps, type Steering } from '../../model/steering';
 import { useDraft } from '../../lib/useDraft';
@@ -17,13 +17,14 @@ const minSignalLabel = (dbm: number) => (dbm === 0 ? 'Off' : `${dbm} dBm`);
 export function SteeringCard() {
   const apply = useApply();
   const usteer = useUci('usteer');
+  const removed = useAddonRemoved('steering');
   const wireless = useUci('wireless');
   const source = useMemo(() => (usteer.data ? readSteering(usteer.data) : undefined), [usteer.data]);
   const { draft, dirty, reset, update } = useDraft<Steering | undefined>(source);
   // hostapd's basic build cannot start a WiFi with BSS transition on.
   const basicWifi = usePackages().data?.addons.mesh?.installed === false;
 
-  if (usteer.error) {
+  if (usteer.error || removed) {
     return (
       <AddonCard addon="steering" title="Client steering">
         Move devices to the best band and the nearest access point.

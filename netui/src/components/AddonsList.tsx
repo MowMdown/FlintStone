@@ -32,9 +32,10 @@ export function AddonsList({ mac, where, only }: { mac?: string; where?: string;
   if (!status.data) return <Spinner />;
   // FlintStone (this router, not an access point): firmware updates come from
   // its own builds and Smart Queues from qosify, so owut and sqm-scripts are
-  // not offered. With AdGuard Home, which filters and encrypts DNS itself, ad
-  // blocking and DNS over HTTPS are not offered either (only removed, if there).
-  const hidden: AddonKey[] = flintstone && !mac ? ['firmware', 'sqm'] : [];
+  // not offered, and Tailscale is built in (/opt), not an add-on. With AdGuard
+  // Home, which filters and encrypts DNS itself, ad blocking and DNS over
+  // HTTPS are not offered either (only removed, if there).
+  const hidden: AddonKey[] = flintstone && !mac ? ['firmware', 'sqm', 'tailscale'] : [];
   const replaced: AddonKey[] = flintstone && !mac && adguard ? ['adblock', 'doh'] : [];
   const keys = (only ?? (Object.keys(ADDONS) as AddonKey[])).filter(
     (k) => status.data!.addons[k] && !hidden.includes(k) && !(replaced.includes(k) && !status.data!.addons[k]!.installed),

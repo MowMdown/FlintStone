@@ -28,6 +28,7 @@ import { useDraft } from '../../lib/useDraft';
 import { Drawer, Modal } from '../../components/overlay';
 import { IconEthernet, IconExternal, IconGlobe, IconLock, IconPhone, IconRefresh, IconWifi } from '../../components/icons';
 import { Banner, Button, Card, Detail, Dot, Field, FormSection, Pill, Spinner, ToggleRow } from '../../components/ui';
+import { useAddonRemoved } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 const PLAN = { returnTo: '/settings/internet', disruptive: true };
@@ -378,12 +379,13 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
   const wireless = useUci('wireless');
   const dhcp = useUci('dhcp');
   const status = useMwanStatus(!!mwan3.data);
+  const removed = useAddonRemoved('multiwan');
   const { sw } = useSwitch();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
 
   if (mwan3.isPending) return null;
-  if (!mwan3.data || !firewall) {
+  if (!mwan3.data || !firewall || removed) {
     return (
       <AddonCard addon="multiwan" title="Multi-WAN">Add a second internet connection for failover or load balancing.</AddonCard>
     );

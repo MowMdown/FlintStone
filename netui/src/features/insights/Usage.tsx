@@ -9,6 +9,7 @@ import { useClients } from '../../model/hooks';
 import { mergeHosts, normalizeUsage, periodLabel } from '../../model/usage';
 import { formatBytes } from '../../lib/format';
 import { Banner, Card, Empty, Meter, Spinner, Stat, ToggleRow } from '../../components/ui';
+import { useAddonRemoved } from '../../api/packages';
 import { AddonCard } from '../../components/InstallAddon';
 
 /** Where nlbwmon keeps its database: RAM (the default) or flash. */
@@ -51,6 +52,7 @@ function Rows({ rows }: { rows: { key: string; label: preact.ComponentChildren; 
 export function UsageInsights() {
   const apply = useApply();
   const config = useUci('nlbwmon');
+  const removed = useAddonRemoved('usage');
   const periods = usePeriods(!!config.data);
   const [period, setPeriod] = useState('');
   const usage = useUsage(period, !!config.data);
@@ -60,7 +62,7 @@ export function UsageInsights() {
   const data = useMemo(() => (usage.data ? normalizeUsage(usage.data) : undefined), [usage.data]);
 
   if (config.isPending) return <Spinner />;
-  if (!config.data) {
+  if (!config.data || removed) {
     return (
       <AddonCard addon="usage" title="Usage history">Keep per-device and per-application usage by month.</AddonCard>
     );
