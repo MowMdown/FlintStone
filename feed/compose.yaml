@@ -1,0 +1,42 @@
+# FlintStone package feed builder for Unraid (Compose Manager: Compose Up).
+# One run = fetch the branch, build every feed package, sign, publish to the
+# gh-pages branch (GitHub Pages), then it exits. Takes an hour or more the
+# first time (it builds Go); later runs reuse the downloads.
+#
+# Files it needs on Unraid (only root can read them):
+#   /root/.ssh/feed-private-key.pem   the feed's signing key
+#   /root/.ssh/flintstone-gh-token    fine-grained token: this repository,
+#                                     Contents read and write (leave the file
+#                                     out to build without publishing)
+# Output: /mnt/user/appdata/flintstone/feed/out/
+services:
+  flintstone-feed:
+    # The Flint 2's SDK (mediatek-filogic) for OpenWrt 25.12.
+    image: ghcr.io/openwrt/sdk:mediatek-filogic-openwrt-25.12
+    pull_policy: always
+    container_name: flintstone-feed
+    restart: "no"
+    # Root only to fetch and hand the files to the SDK's user (feed/container.sh).
+    user: "0:0"
+    volumes:
+      - /mnt/user/appdata/flintstone/feed:/work
+      - /root/.ssh/feed-private-key.pem:/run/secrets/feed_key:ro
+      - /root/.ssh/flintstone-gh-token:/run/secrets/gh_token:ro
+    environment:
+      REPO: "MowMdown/FlintStone"
+      BRANCH: "dev"
+      SERIES: "25.12"
+    entrypoint:
+      - bash
+      - -euo
+      - pipefail
+      - -c
+      - |
+        git config --global --add safe.directory '*'
+        if [ -d /work/src/.git ]; then
+          git -C /work/src fetch -q origin "$$BRANCH"
+          git -C /work/src reset -q --hard "origin/$$BRANCH"
+        else
+          git clone -q -b "$$BRANCH" "https://github.com/$$REPO.git" /work/src
+        fi
+        exec bash /work/src/feed/container.sh

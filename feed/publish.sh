@@ -9,7 +9,7 @@
 # The branch holds one commit, the current feed: no history to keep.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-out="$root/feed/out"
+out="${FEED_OUT:-$root/feed/out}"
 [ -n "$(find "$out" -name packages.adb 2>/dev/null)" ] || { echo "No feed in $out: run feed/build.sh first." >&2; exit 1; }
 repo="${FEED_REPO:-MowMdown/FlintStone}"
 url="https://github.com/$repo.git"
