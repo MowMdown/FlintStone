@@ -3,7 +3,7 @@ import { LoginError, TransportError, login, type Session } from '../../api/ubus'
 import { Banner, Button } from '../../components/ui';
 
 export function LoginPage({ notice, onLogin }: { notice?: string | null; onLogin: (s: Session) => void }) {
-  const [username, setUsername] = useState('netui');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

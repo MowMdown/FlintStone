@@ -44,23 +44,25 @@ function agh_ports() {
 		const text = readfile(path);
 		if (!text)
 			continue;
-		let section = null, web = null, dns = null;
+		let section = null, web = null, dns = null, host = null;
 		for (let line in split(text, '\n')) {
 			const top = match(line, /^([a-z_]+):/);
 			if (top) {
 				section = top[1];
 				const bp = match(line, /^bind_port:\s*([0-9]+)/);
 				if (bp) web = +bp[1];
+				const bh = match(line, /^bind_host:\s*(\S+)/);
+				if (bh) host = bh[1];
 				continue;
 			}
-			const addr = match(line, /^\s+address:\s*\S*:([0-9]+)\s*$/);
-			if (section == 'http' && addr) web = +addr[1];
+			const addr = match(line, /^\s+address:\s*(\S*):([0-9]+)['"]?\s*$/);
+			if (section == 'http' && addr) { host = addr[1]; web = +addr[2]; }
 			const port = match(line, /^\s+port:\s*([0-9]+)/);
 			if (section == 'dns' && port) dns = +port[1];
 		}
-		return { config: path, web_port: web, dns_port: dns };
+		return { config: path, web_host: host, web_port: web, dns_port: dns };
 	}
-	return { config: null, web_port: null, dns_port: null };
+	return { config: null, web_host: null, web_port: null, dns_port: null };
 }
 
 function agh_status() {
@@ -83,11 +85,22 @@ function agh_status() {
 // once (root-only, as curl's netrc, so it never shows in a command line).
 const AGH_NETRC = '/etc/flintstone/adguard-netrc';
 
+// Where to reach the web interface: 127.0.0.1 when it listens on every
+// address, else the one address it listens on (such as the LAN address only,
+// which 127.0.0.1 does not reach). The netrc's "default" entry fits any host.
+function agh_web_host(h) {
+	h = replace(replace(h ?? '', /['"]/g, ''), /^\[|\]$/g, '');
+	if (h == '' || h == '0.0.0.0' || h == '::' || !match(h, /^[0-9A-Za-z.:-]+$/))
+		return '127.0.0.1';
+	return index(h, ':') >= 0 ? `[${h}]` : h;
+}
+
 function agh_get(path, netrc) {
-	const port = agh_ports().web_port;
-	if (!port)
+	const ports = agh_ports();
+	if (!ports.web_port)
 		return { code: 0 };
-	const p = popen(`curl -s --max-time 5 --netrc-file ${netrc} -w '\n%{http_code}' http://127.0.0.1:${+port}${path} 2>/dev/null`);
+	const url = `http://${agh_web_host(ports.web_host)}:${+ports.web_port}${path}`;
+	const p = popen(`curl -s -g --max-time 5 --netrc-file ${netrc} -w '\n%{http_code}' '${url}' 2>/dev/null`);
 	const out = p?.read('all') ?? '';
 	p?.close();
 	const nl = rindex(out, '\n');
@@ -135,10 +148,10 @@ function netrc_quote(s) {
 
 function agh_connect(user, pass) {
 	if (type(user) != 'string' || type(pass) != 'string' || !length(user) || !length(pass) ||
-	    length(user) > 128 || length(pass) > 256 || match(user + pass, /[\x00-\x1f]/))
+	    length(user) > 128 || length(pass) > 256 || match(user + pass, /[[:cntrl:]]/))
 		return { error: 'Enter the AdGuard Home user name and password.' };
 	const tmp = `${AGH_NETRC}.new`;
-	if (!writefile(tmp, `machine 127.0.0.1 login ${netrc_quote(user)} password ${netrc_quote(pass)}\n`))
+	if (!writefile(tmp, `default login ${netrc_quote(user)} password ${netrc_quote(pass)}\n`))
 		return { error: 'could not save the sign-in' };
 	chmod(tmp, 0600);
 	const r = agh_get('/control/stats', tmp);

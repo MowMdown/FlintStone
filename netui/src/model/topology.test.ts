@@ -9,7 +9,8 @@ import { mergeClients } from './clients';
 import labApDump from '../../test/fixtures/ubus/ap/tl-wdr4300/network.interface.dump.json';
 import { findUplink, lanUplink, localSubnets, normalizeSystem, routerMacs } from './network';
 import { normalizeSwitch } from './ports';
-import { buildTopology, channelWidth, isPresent } from './topology';
+import { buildTopology, channelWidth, isPresent, topoVpn } from './topology';
+import type { VpnClient } from './vpnClient';
 import { normalizeWifi } from './wifi';
 
 const leases: DhcpLeases = wrxLeases;
@@ -142,5 +143,50 @@ describe('helpers', () => {
   it('does not count a bare reservation as present', () => {
     expect(isPresent({ mac: 'a', randomMac: false, ip: '10.0.0.5', reservation: { section: 's', ip: '10.0.0.5' } })).toBe(false);
     expect(isPresent({ mac: 'a', randomMac: false, ip: '10.0.0.5', leaseExpires: 100 })).toBe(true);
+  });
+});
+
+describe('topoVpn', () => {
+  const base: VpnClient = {
+    enabled: true,
+    up: true,
+    endpoint: '203.0.113.7:51820',
+    address: '10.2.0.2',
+    mode: 'all',
+    devices: [],
+    sites: [],
+    killSwitch: false,
+    live: { connected: true } as VpnClient['live'],
+  };
+  const name = (ip: string) => (ip === '10.0.0.10' ? 'Desktop' : ip);
+
+  it('is absent while the VPN is off', () => {
+    expect(topoVpn(undefined, name)).toBeUndefined();
+    expect(topoVpn({ ...base, enabled: false }, name)).toBeUndefined();
+  });
+
+  it('whole network: the internet connection only carries the tunnel', () => {
+    expect(topoVpn({ ...base, killSwitch: true }, name)).toEqual({
+      connected: true,
+      address: '10.2.0.2',
+      endpoint: '203.0.113.7:51820',
+      carries: 'All internet traffic, every device and the router',
+      rest: 'Only the VPN connection itself (kill switch on: nothing else if the VPN drops)',
+    });
+  });
+
+  it('chosen devices by name, everything else direct', () => {
+    expect(topoVpn({ ...base, mode: 'some', devices: ['10.0.0.10', '10.0.1.5'] }, name)).toMatchObject({
+      carries: '2 devices: Desktop, 10.0.1.5',
+      rest: 'Everything else',
+    });
+  });
+
+  it('chosen sites, shortened past three', () => {
+    const sites = ['dnsleaktest.com', 'a.com', 'b.com', 'c.com', 'd.com'];
+    expect(topoVpn({ ...base, mode: 'sites', sites, live: undefined }, name)).toMatchObject({
+      connected: false,
+      carries: '5 sites: dnsleaktest.com, a.com, b.com and 2 more',
+    });
   });
 });

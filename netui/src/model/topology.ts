@@ -7,6 +7,7 @@ import { displayName } from './clients';
 import type { SystemSummary, Uplink } from './network';
 import { networkLabel } from './network';
 import type { Switch, SwitchPort } from './ports';
+import type { VpnClient } from './vpnClient';
 import type { WifiModel } from './wifi';
 
 export interface TopoClient {
@@ -143,4 +144,42 @@ export function buildTopology({ system, uplink, viaLan = false, sw, wifi, client
     radios,
     otherWireless,
   };
+}
+
+/** The VPN client next to the internet connection, and which traffic each carries. */
+export interface TopoVpn {
+  connected: boolean;
+  address?: string;
+  endpoint: string;
+  /** What goes through the VPN. */
+  carries: string;
+  /** What goes out the internet connection directly. */
+  rest: string;
+}
+
+/** "a, b, c and 2 more" */
+function some(xs: string[]): string {
+  return xs.length <= 3 ? xs.join(', ') : `${xs.slice(0, 3).join(', ')} and ${xs.length - 3} more`;
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Undefined while the VPN client is not set up or switched off. */
+export function topoVpn(c: VpnClient | undefined, name: (ip: string) => string): TopoVpn | undefined {
+  if (!c?.enabled) return undefined;
+  const carries =
+    c.mode === 'all'
+      ? 'All internet traffic, every device and the router'
+      : c.mode === 'some'
+        ? c.devices.length
+          ? `${count(c.devices.length, 'device', 'devices')}: ${some(c.devices.map(name))}`
+          : 'No devices chosen'
+        : c.sites.length
+          ? `${count(c.sites.length, 'site', 'sites')}: ${some(c.sites)}`
+          : 'No sites chosen';
+  const rest =
+    c.mode === 'all'
+      ? `Only the VPN connection itself${c.killSwitch ? ' (kill switch on: nothing else if the VPN drops)' : ''}`
+      : 'Everything else';
+  return { connected: !!c.live?.connected, address: c.address, endpoint: c.endpoint, carries, rest };
 }

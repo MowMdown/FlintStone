@@ -1,0 +1,6 @@
+#!/bin/sh
+# procd logs a service's stderr as daemon.err, and tailscaled writes all of its
+# routine chatter (route changes, DERP and peer paths) to stderr. Hand it to
+# procd on stdout instead, as daemon.info. exec keeps tailscaled's PID, and this
+# file's name keeps the log tag "tailscaled".
+exec /opt/tailscale/tailscaled "$@" 2>&1
