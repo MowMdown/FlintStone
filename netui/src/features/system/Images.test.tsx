@@ -22,7 +22,8 @@ describe('OS images (FlintStone)', () => {
     renderApp('#/settings/system');
     const card = (await screen.findByText('OS images')).closest('section, div.rounded-xl')! as HTMLElement;
     expect(within(card).getByText(/OpenWrt 25\.12\.4/)).toBeTruthy();
-    expect(within(card).getByText(/FlintStone test/)).toBeTruthy();
+    // The release name alone: it already names the OpenWrt version.
+    expect(within(card).getByText('FlintStone test')).toBeTruthy();
     fireEvent.click(within(card).getByRole('button', { name: 'Roll back' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Roll back' }));
@@ -36,6 +37,13 @@ describe('OS images (FlintStone)', () => {
     const card = (await screen.findByText('OS images')).closest('section, div.rounded-xl')! as HTMLElement;
     expect(within(card).queryByRole('button', { name: 'Roll back' })).toBeNull();
     expect(within(card).getByText(/Store the installed image/)).toBeTruthy();
+  });
+
+  it('names the running OpenWrt version when the build has no FlintStone release name', async () => {
+    seedImages(router, { running: { version: '25.12.5', revision: 'r1', flintstone: '' } as never });
+    renderApp('#/settings/system');
+    const card = (await screen.findByText('OS images')).closest('section, div.rounded-xl')! as HTMLElement;
+    expect(within(card).getByText('OpenWrt 25.12.5')).toBeTruthy();
   });
 
   it('asks to keep a new version, with the time left, until Keep', async () => {
