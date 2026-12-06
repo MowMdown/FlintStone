@@ -22,11 +22,14 @@ describe('speed test', () => {
     const c = await card();
     expect(within(c).getByText(/No speed test yet/)).toBeTruthy();
     fireEvent.click(within(c).getByRole('button', { name: 'Run speed test' }));
-    expect(await within(c).findByText(/takes about 30 seconds/)).toBeTruthy();
+    expect(await within(c).findByText(/takes about 40 seconds/)).toBeTruthy();
     expect(await within(c).findByText('913 Mbps', {}, { timeout: 8_000 })).toBeTruthy();
     expect(within(c).getByText('40 Mbps')).toBeTruthy();
     expect(within(c).getByText('15 ms')).toBeTruthy();
     expect(within(c).getByText(/Example City \(LibreSpeed\)/)).toBeTruthy();
+    expect(within(c).getByText('A')).toBeTruthy();
+    expect(within(c).getByText('+26 ms down · +2 ms up')).toBeTruthy();
+    expect(within(c).queryByText(/Smart Queues fixes/)).toBeNull();
     expect(router.calls.filter((x) => x.object === 'netui.speedtest' && x.method === 'start')).toHaveLength(1);
   }, 12_000);
 
@@ -35,6 +38,16 @@ describe('speed test', () => {
     seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [r, { ...r, at: r.at - 86400, download: 500e6 }] });
     const c = await card();
     expect(within(await within(c).findByRole('table', { name: 'Earlier speed tests' })).getByText('500 Mbps')).toBeTruthy();
+  });
+
+  it('suggests Smart Queues when ping rises a lot under load', async () => {
+    const r = (done as SpeedTestStatus).history[0]!;
+    seedSpeedTest(router, { ...(done as SpeedTestStatus), history: [{ ...r, latency: { idle: 15, download: 300, upload: 20 } }, { ...r, at: r.at - 86400, latency: undefined }] });
+    const c = await card();
+    expect(await within(c).findByText('D')).toBeTruthy();
+    expect(within(c).getByText(/Smart Queues fixes most of this/)).toBeTruthy();
+    // An older run without latency has no grade.
+    expect(within(within(c).getByRole('table', { name: 'Earlier speed tests' })).getByText('–')).toBeTruthy();
   });
 
   it('says what to install when no speed test tool is there', async () => {
