@@ -10,6 +10,7 @@ import { LanUplinkCard, WanDrawer, WanStatusCard } from './Wan';
 import { SpeedTestCard } from './SpeedTest';
 import { MultiWanCard } from './MultiWan';
 import { QosCard } from './Qos';
+import { Wan2StatusCard } from './Wan2';
 import { readMultiWan, WAN2 } from '../../model/multiwan';
 import type { UciConfig } from '../../api/types';
 
@@ -47,6 +48,9 @@ export function InternetPage() {
   const qosify = useUci('qosify');
   const upnpd = useUci('upnpd');
   const ddns = useUci('ddns');
+  // FlintStone: WAN2's status card.
+  const mwan3 = useUci('mwan3');
+  const wireless = useUci('wireless');
   const [editing, setEditing] = useState(false);
 
   const wan = useMemo(() => (network.data ? normalizeWan(network.data, firewall.data) : undefined), [network.data, firewall.data]);
@@ -54,6 +58,9 @@ export function InternetPage() {
   const live6 = ifaces.data?.interface.find((i) => i.interface === wan?.v6?.section || i.interface === `${wan?.section}_6`);
   const port = wan ? devices.data?.[wan.port] : undefined;
   const l3 = wan ? wanL3Device(wan, ifaces.data) : undefined;
+  const m2 = network.data && mwan3.data ? readMultiWan(network.data, mwan3.data, wireless.data) : undefined;
+  const live2 = ifaces.data?.interface.find((i) => i.interface === WAN2);
+  const live2v6 = ifaces.data?.interface.find((i) => i.interface === `${WAN2}_6`);
   const viaLan = ifaces.data ? lanUplink(ifaces.data, wanNetworks(firewall.data)) : undefined;
   // Optional features whose package is missing: offered for install below.
   const missing = (
@@ -81,6 +88,18 @@ export function InternetPage() {
                 No WAN interface found. <LuciLink href="network/network">Set one up in LuCI</LuciLink>
               </p>
             </Card>
+          )}
+          {m2?.supported && m2.enabled && firewall.data && mwan3.data && (
+            <Wan2StatusCard
+              m={m2}
+              live={live2}
+              live6={live2v6}
+              devices={devices.data}
+              mwan3={mwan3.data}
+              network={network.data}
+              firewall={firewall.data}
+              wireless={wireless.data}
+            />
           )}
           <MultiWanCard network={network.data} firewall={firewall.data} />
           <SpeedTestCard />

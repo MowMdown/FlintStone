@@ -6,7 +6,7 @@ import { uplinkLabel, uplinkOf } from '../../model/mesh';
 import type { ManagedDevice } from '../../api/types';
 import { useClients, useSwitch } from '../../model/hooks';
 import { displayName } from '../../model/clients';
-import { readMultiWan } from '../../model/multiwan';
+import { readMultiWan, WAN2_STATE } from '../../model/multiwan';
 import { findUplink, interfaceUplink, lanUplink, networkLabel, normalizeSystem, wanNetworks } from '../../model/network';
 import { buildTopology, topoVpn, topoWan2, type TopoClient, type TopoRadio, type Topology } from '../../model/topology';
 import { normalizeVpnClient } from '../../model/vpnClient';
@@ -328,9 +328,8 @@ export function TopologyPage() {
                           href="/settings/internet"
                           label="Multi-WAN settings"
                           status={
-                            <Pill tone={wan2.online ? 'ok' : wan2.idle ? 'neutral' : 'bad'}>
-                              <Dot tone={wan2.online ? 'ok' : wan2.idle ? 'neutral' : 'bad'} />{' '}
-                              {wan2.online ? 'Online' : wan2.idle ? 'Standby' : 'Offline'}
+                            <Pill tone={WAN2_STATE[wan2.state].tone}>
+                              <Dot tone={WAN2_STATE[wan2.state].tone} /> {WAN2_STATE[wan2.state].label}
                             </Pill>
                           }
                         >

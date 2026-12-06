@@ -60,6 +60,22 @@ export interface MultiWan {
   idle: boolean;
 }
 
+/** FlintStone: WAN2 right now, standby included. */
+export type Wan2State = 'online' | 'standby' | 'waking' | 'connecting' | 'offline';
+
+export const WAN2_STATE: Record<Wan2State, { label: string; tone: 'ok' | 'warn' | 'neutral' | 'bad' }> = {
+  online: { label: 'Online', tone: 'ok' },
+  standby: { label: 'Standby', tone: 'neutral' },
+  waking: { label: 'Waking up', tone: 'warn' },
+  connecting: { label: 'Connecting', tone: 'warn' },
+  offline: { label: 'Offline', tone: 'bad' },
+};
+
+/** `waking`: a standby repeater joining its network because WAN1 went down. */
+export function wan2State(m: Pick<MultiWan, 'standby' | 'idle'>, online: boolean, pending?: boolean): Wan2State {
+  return online ? 'online' : m.idle ? 'standby' : m.standby ? 'waking' : pending ? 'connecting' : 'offline';
+}
+
 function wan2Source(network: UciConfig, wireless: UciConfig | undefined): Wan2Source {
   if (wireless?.[STA]) return 'wifi';
   return str(network[WAN2]?.device) === USB_DEVICE ? 'usb' : 'port';
