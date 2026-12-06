@@ -16,7 +16,7 @@ on:
       target:
         description: What to build
         type: choice
-        options: [flint2, vm]
+        options: [flint2]
         default: flint2
 
 permissions:

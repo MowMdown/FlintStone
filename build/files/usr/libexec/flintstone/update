@@ -2,7 +2,7 @@
 # FlintStone updates from GitHub releases, published by flintstone-build
 # (PUBLISH_REPO). /etc/flintstone_build names this build and where to look.
 #
-#   update check     newest release for this router's target (flint2, vm),
+#   update check     newest release for this router's target (flint2),
 #                    saved in $T/latest.json and printed
 #   update install   download it, check its sha256, install it with
 #                    sysupgrade, keeping settings (the upgrade hook stores the
@@ -32,7 +32,6 @@ check() {
 		"$API/repos/$REPO/releases?per_page=30" >"$T/releases.json" ||
 		fail "cannot reach GitHub ($REPO)"
 	want=sysupgrade.bin
-	[ "$TARGET" = vm ] && want=combined-efi.img.gz
 	i=0
 	while [ "$i" -lt 30 ]; do
 		tag=$(jsonfilter -i "$T/releases.json" -e "@[$i].tag_name" 2>/dev/null) || break

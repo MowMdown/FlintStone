@@ -2,11 +2,8 @@
 # Build FlintStone firmware. All settings are environment variables (docker run -e):
 #
 #   OPENWRT          OpenWrt release, e.g. 25.12.5, or "latest" (default)
-#   TARGET           flint2 (default) or vm: an x86-64 virtual machine image
-#                    for testing (Unraid/QEMU/Proxmox): no WiFi, and netui is
-#                    also reachable from the WAN side (ssh, http, https)
-#   PROFILE          device profile (default: glinet_gl-mt6000 for flint2,
-#                    generic for vm)
+#   TARGET           flint2 (default; the only device for now)
+#   PROFILE          device profile (default: glinet_gl-mt6000)
 #   ROUTER_PASSWORD  root and netui password (optional; else netui signs in as netui/netui until setup)
 #   NETUI_USER       netui login name (default netui)
 #   HOSTNAME_SET     router name (default FlintStone)
@@ -52,9 +49,8 @@ case "${1:-}" in -h|--help|help) sed -n '2,/^set -euo/{/^set -euo/d;p;}' "$0" | 
 OPENWRT="${OPENWRT:-latest}"
 TARGET_NAME="${TARGET:-flint2}"
 case "$TARGET_NAME" in
-flint2) TARGET=mediatek/filogic; PROFILE="${PROFILE:-glinet_gl-mt6000}"; ARCH=arm64; VM= ;;
-vm) TARGET=x86/64; PROFILE="${PROFILE:-generic}"; ARCH=amd64; VM=1 ;;
-*) die "TARGET=$TARGET: use flint2 or vm" ;;
+flint2) TARGET=mediatek/filogic; PROFILE="${PROFILE:-glinet_gl-mt6000}"; ARCH=arm64 ;;
+*) die "TARGET=$TARGET: only flint2 is built for now" ;;
 esac
 DL=https://downloads.openwrt.org
 
@@ -225,14 +221,11 @@ chmod 644 "$files"/usr/share/flintstone/netboot/*
 # FlintStone's package feed (feed/, .github/workflows/feed.yml); apk trusts it
 # through etc/apk/keys/flintstone-feed.pem. Only listed once it is online: a
 # feed apk cannot reach fails `apk update`, and with it every add-on install.
-# The feed is built for the Flint 2 only: VM images do not list it.
 pkgarch=aarch64_cortex-a53
 feed_repo="${PUBLISH_REPO:-MowMdown/FlintStone}"
 feed_owner="${feed_repo%%/*}"
 feed="https://${feed_owner,,}.github.io/${feed_repo#*/}/${OPENWRT%.*}/$pkgarch/packages.adb"
-if [ "$TARGET_NAME" != flint2 ]; then
-	:
-elif curl -fsI "$feed" >/dev/null 2>&1; then
+if curl -fsI "$feed" >/dev/null 2>&1; then
 	mkdir -p "$files/etc/apk/repositories.d"
 	echo "$feed" >"$files/etc/apk/repositories.d/flintstone.list"
 	say "Package feed $feed"
@@ -380,20 +373,6 @@ uci add_list dhcp.@dnsmasq[0].dhcp_option='6,0.0.0.0'
 uci commit dhcp
 DNS
 fi
-if [ -n "$VM" ]; then
-	# Test VM: its LAN is usually a virtual network you cannot browse from,
-	# so netui and ssh are open on the WAN side too. Never on a real router.
-	cat >>"$settings" <<'VMWAN'
-uci -q delete firewall.fs_vm_admin
-uci set firewall.fs_vm_admin=rule
-uci set firewall.fs_vm_admin.name='FlintStone VM: admin from WAN'
-uci set firewall.fs_vm_admin.src='wan'
-uci set firewall.fs_vm_admin.proto='tcp'
-uci set firewall.fs_vm_admin.dest_port='22 80 81 443 3000'
-uci set firewall.fs_vm_admin.target='ACCEPT'
-uci commit firewall
-VMWAN
-fi
 echo 'mkdir -p /etc/flintstone && date +%s >/etc/flintstone/installed' >>"$settings"
 echo 'exit 0' >>"$settings"
 
@@ -401,11 +380,9 @@ packages="$(sed -e 's/#.*//' /flintstone/packages.txt | xargs) ${EXTRA_PACKAGES:
 chown -R builder: "$work"
 
 say "Building the image"
-# A VM's system partition holds the stored images for rollback: make it 1 GiB.
-runuser -u builder -- make -C "$work" image PROFILE="$PROFILE" PACKAGES="$packages" FILES="$files" BIN_DIR="$work/bin-out" \
-	${VM:+ROOTFS_PARTSIZE=1024}
+runuser -u builder -- make -C "$work" image PROFILE="$PROFILE" PACKAGES="$packages" FILES="$files" BIN_DIR="$work/bin-out"
 
-dest="/out/$OPENWRT${VM:+-vm}"
+dest="/out/$OPENWRT"
 rm -rf "$dest" && mkdir -p "$dest"
 cp "$work"/bin-out/*"$PROFILE"* "$dest/"
 cp "$work"/bin-out/*.manifest "$dest/" 2>/dev/null || true
@@ -415,8 +392,7 @@ ls -l "$dest"
 
 # --- Publish: a GitHub release with the image routers update from
 if [ -n "${PUBLISH_REPO:-}" ]; then
-	if [ -n "$VM" ]; then img="$(ls "$dest"/*-squashfs-combined-efi.img.gz | head -n1)"
-	else img="$(ls "$dest"/*-squashfs-sysupgrade.bin | head -n1)"; fi
+	img="$(ls "$dest"/*-squashfs-sysupgrade.bin | head -n1)"
 	[ -f "$img" ] || die "no image to publish in $dest"
 	name="$(basename "$img")"
 	(cd "$dest" && sha256sum "$name") >"$dest/sha256sums"
