@@ -354,11 +354,11 @@ YAML
 	chmod 600 "$files/opt/adguardhome/AdGuardHome.yaml"
 	cat >>"$settings" <<'DNS'
 # AdGuard Home answers DNS on 53; dnsmasq keeps DHCP and local names on 3053
-# and hands out the router as DNS server itself (it would not on port 3053).
+# and hands out the router as DNS server itself (it would not on port 3053):
+# on every network, its own address there (0.0.0.0, as /usr/libexec/flintstone/adguard).
 uci set dhcp.@dnsmasq[0].port='3053'
-lan_ip="$(uci -q get network.lan.ipaddr | cut -d/ -f1)"
-uci -q del_list dhcp.lan.dhcp_option="6,$lan_ip"
-uci add_list dhcp.lan.dhcp_option="6,$lan_ip"
+uci -q del_list dhcp.@dnsmasq[0].dhcp_option='6,0.0.0.0'
+uci add_list dhcp.@dnsmasq[0].dhcp_option='6,0.0.0.0'
 uci commit dhcp
 DNS
 fi
