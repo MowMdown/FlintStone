@@ -17,6 +17,7 @@ import type { UciConfig } from '../api/types';
 import { bool, diffSection, list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { isIPv4, inSubnet } from '../lib/ip';
 import { currentPlan, switchOps, vlanOf, type Switch } from './ports';
+import { isDeviceRule } from './wanChoice';
 
 export const WAN1 = 'wan';
 export const WAN2 = 'wanb';
@@ -285,7 +286,7 @@ export function removeMultiWanOps(ctx: {
   ops.push(...diffSection('mwan3', WAN2, mwan3[WAN2], { enabled: '0' }));
   // Devices pinned to a WAN (model/wanChoice.ts) go back to automatic: a
   // "WAN2 only" device would otherwise have no internet at all.
-  for (const r of sectionsOfType(mwan3, 'rule')) if (r['.name'].startsWith('fs_dev_')) ops.push({ op: 'delete', config: 'mwan3', section: r['.name'] });
+  for (const r of sectionsOfType(mwan3, 'rule')) if (isDeviceRule(r['.name'])) ops.push({ op: 'delete', config: 'mwan3', section: r['.name'] });
   // And their IPv6 blocks (fs_dev6_, wanChoice.ts) go with them.
   for (const r of sectionsOfType(firewall, 'rule')) if (r['.name'].startsWith('fs_dev6_')) ops.push({ op: 'delete', config: 'firewall', section: r['.name'] });
   return ops;
