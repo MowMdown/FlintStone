@@ -6,9 +6,11 @@ import { uplinkLabel, uplinkOf } from '../../model/mesh';
 import type { ManagedDevice } from '../../api/types';
 import { useClients, useSwitch } from '../../model/hooks';
 import { displayName } from '../../model/clients';
-import { findUplink, lanUplink, networkLabel, normalizeSystem, wanNetworks } from '../../model/network';
-import { buildTopology, topoVpn, type TopoClient, type TopoRadio, type Topology } from '../../model/topology';
+import { readMultiWan } from '../../model/multiwan';
+import { findUplink, interfaceUplink, lanUplink, networkLabel, normalizeSystem, wanNetworks } from '../../model/network';
+import { buildTopology, topoVpn, topoWan2, type TopoClient, type TopoRadio, type Topology } from '../../model/topology';
 import { normalizeVpnClient } from '../../model/vpnClient';
+import { assignedDevices } from '../../model/wanChoice';
 import { formatDuration } from '../../lib/format';
 import { IconAccessPoint, IconEthernet, IconGlobe, IconRouter, IconVpn, IconWifi, SignalBars } from '../../components/icons';
 import { PortPanel, PortTile } from '../../components/PortTile';
@@ -115,11 +117,19 @@ const Carries = ({ text }: { text: string }) => (
   </p>
 );
 
-function InternetNode({ internet, children }: { internet: Topology['internet']; children?: ComponentChildren }) {
+function InternetNode({
+  internet,
+  title = 'Internet',
+  children,
+}: {
+  internet: Topology['internet'];
+  title?: string;
+  children?: ComponentChildren;
+}) {
   return (
     <Node
       icon={<IconGlobe size={18} />}
-      title="Internet"
+      title={title}
       subtitle={
         internet.online
           ? `${internet.viaLan && internet.iface ? `Through the ${networkLabel(internet.iface)} · ` : ''}${internet.address ?? ''}${internet.gateway ? ` via ${internet.gateway}` : ''}`
@@ -242,18 +252,36 @@ export function TopologyPage() {
   const network = useUci('network');
   const dhcp = useUci('dhcp');
   const wg = useWgInstances();
+  // Multi-WAN's second connection, drawn next to the first (no mwan3: no box).
+  const mwan3 = useUci('mwan3');
+  const wireless = useUci('wireless');
+
+  const wan2 = useMemo(() => {
+    if (!network.data || !mwan3.data) return undefined;
+    return topoWan2(
+      readMultiWan(network.data, mwan3.data, wireless.data),
+      ifaces.data ? interfaceUplink(ifaces.data, 'wanb') : undefined,
+      assignedDevices(mwan3.data),
+      (mac) => {
+        const cl = clients.find((x) => x.mac.toLowerCase() === mac);
+        return cl ? displayName(cl) : mac;
+      },
+    );
+  }, [network.data, mwan3.data, wireless.data, ifaces.data, clients]);
 
   const topo = useMemo(() => {
     const viaLan = ifaces.data ? lanUplink(ifaces.data, wanNetworks(firewall.data)) : undefined;
+    // With WAN2 drawn too, the first box is always WAN1, whichever has the route.
+    const wan1 = wan2 && ifaces.data ? interfaceUplink(ifaces.data, 'wan') : undefined;
     return buildTopology({
       system: board.data && info.data ? normalizeSystem(board.data, info.data) : undefined,
-      uplink: viaLan ?? (ifaces.data ? findUplink(ifaces.data) : undefined),
+      uplink: viaLan ?? wan1 ?? (ifaces.data ? findUplink(ifaces.data) : undefined),
       viaLan: !!viaLan,
       sw,
       wifi,
       clients,
     });
-  }, [board.data, info.data, ifaces.data, firewall.data, sw, wifi, clients]);
+  }, [board.data, info.data, ifaces.data, firewall.data, sw, wifi, clients, wan2]);
 
   const vpn = useMemo(() => {
     if (!network.data) return undefined;
@@ -278,27 +306,59 @@ export function TopologyPage() {
       ) : (
         <div class="overflow-x-auto pb-4">
           <div class="mx-auto flex w-max min-w-full flex-col items-center py-2">
-            {vpn ? (
+            {wan2 || vpn ? (
               <Joins>
                 {[
-                  <InternetNode key="internet" internet={internet}>
-                    <Carries text={vpn.rest} />
+                  <InternetNode key="internet" internet={internet} title={wan2 ? 'WAN1' : 'Internet'}>
+                    {(wan2 ? wan2.wan1 : vpn ? [vpn.rest] : []).map((t) => (
+                      <Carries key={t} text={t} />
+                    ))}
                   </InternetNode>,
-                  <Node
-                    key="vpn"
-                    icon={<IconVpn size={18} />}
-                    title="VPN"
-                    subtitle={`${vpn.address ? `${vpn.address} via ` : ''}${vpn.endpoint}`}
-                    href="/settings/vpn"
-                    label="VPN settings"
-                    status={
-                      <Pill tone={vpn.connected ? 'ok' : 'warn'}>
-                        <Dot tone={vpn.connected ? 'ok' : 'warn'} /> {vpn.connected ? 'Connected' : 'Connecting'}
-                      </Pill>
-                    }
-                  >
-                    <Carries text={vpn.carries} />
-                  </Node>,
+                  ...(wan2
+                    ? [
+                        <Node
+                          key="wan2"
+                          icon={<IconGlobe size={18} />}
+                          title="WAN2"
+                          subtitle={
+                            wan2.online
+                              ? `${wan2.via} · ${wan2.address ?? ''}${wan2.gateway ? ` via ${wan2.gateway}` : ''}`
+                              : wan2.via
+                          }
+                          href="/settings/internet"
+                          label="Multi-WAN settings"
+                          status={
+                            <Pill tone={wan2.online ? 'ok' : wan2.idle ? 'neutral' : 'bad'}>
+                              <Dot tone={wan2.online ? 'ok' : wan2.idle ? 'neutral' : 'bad'} />{' '}
+                              {wan2.online ? 'Online' : wan2.idle ? 'Standby' : 'Offline'}
+                            </Pill>
+                          }
+                        >
+                          {wan2.wan2.map((t) => (
+                            <Carries key={t} text={t} />
+                          ))}
+                        </Node>,
+                      ]
+                    : []),
+                  ...(vpn
+                    ? [
+                        <Node
+                          key="vpn"
+                          icon={<IconVpn size={18} />}
+                          title="VPN"
+                          subtitle={`${vpn.address ? `${vpn.address} via ` : ''}${vpn.endpoint}`}
+                          href="/settings/vpn"
+                          label="VPN settings"
+                          status={
+                            <Pill tone={vpn.connected ? 'ok' : 'warn'}>
+                              <Dot tone={vpn.connected ? 'ok' : 'warn'} /> {vpn.connected ? 'Connected' : 'Connecting'}
+                            </Pill>
+                          }
+                        >
+                          <Carries text={vpn.carries} />
+                        </Node>,
+                      ]
+                    : []),
                 ]}
               </Joins>
             ) : (

@@ -46,7 +46,16 @@ export function findUplink(dump: InterfaceDump): Uplink | undefined {
     ifaces.find((x) => x.up && defaultRoute(x) && !TUNNEL_PROTOS.has(x.proto ?? '')) ??
     ifaces.find((x) => x.interface === 'wan') ??
     ifaces.find((x) => x.up && defaultRoute(x));
-  if (!i) return undefined;
+  return i ? toUplink(i) : undefined;
+}
+
+/** A named interface as an uplink (e.g. multi-WAN's "wanb"); undefined when absent. */
+export function interfaceUplink(dump: InterfaceDump, name: string): Uplink | undefined {
+  const i = dump.interface.find((x) => x.interface === name);
+  return i ? toUplink(i) : undefined;
+}
+
+function toUplink(i: InterfaceStatus): Uplink {
   const addr = i['ipv4-address']?.[0];
   return {
     name: i.interface,

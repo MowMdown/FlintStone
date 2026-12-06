@@ -4,10 +4,12 @@
 
 import type { Client } from './clients';
 import { displayName } from './clients';
+import type { MultiWan } from './multiwan';
 import type { SystemSummary, Uplink } from './network';
 import { networkLabel } from './network';
 import type { Switch, SwitchPort } from './ports';
 import type { VpnClient } from './vpnClient';
+import type { WanChoice } from './wanChoice';
 import type { WifiModel } from './wifi';
 
 export interface TopoClient {
@@ -182,4 +184,47 @@ export function topoVpn(c: VpnClient | undefined, name: (ip: string) => string):
       ? `Only the VPN connection itself${c.killSwitch ? ' (kill switch on: nothing else if the VPN drops)' : ''}`
       : 'Everything else';
   return { connected: !!c.live?.connected, address: c.address, endpoint: c.endpoint, carries, rest };
+}
+
+/** Multi-WAN's second connection next to the first, and which traffic each carries. */
+export interface TopoWan2 {
+  online: boolean;
+  address?: string;
+  gateway?: string;
+  /** How WAN2 connects: a port, a WiFi network, or USB. */
+  via: string;
+  /** A standby repeater, disconnected while WAN1 works. */
+  idle: boolean;
+  /** What goes out WAN1, and WAN2. */
+  wan1: string[];
+  wan2: string[];
+}
+
+/** Undefined without multi-WAN. `pinned`: devices given their own connection. */
+export function topoWan2(
+  m: MultiWan | undefined,
+  up: Uplink | undefined,
+  pinned: { mac: string; choice: WanChoice }[],
+  name: (mac: string) => string,
+): TopoWan2 | undefined {
+  if (!m?.supported || !m.enabled) return undefined;
+  const [role1, role2] =
+    m.mode === 'balance'
+      ? ['Shares new connections with WAN2', 'Shares new connections with WAN1']
+      : m.mode === 'failover'
+        ? ['Everything while it is up', m.idle ? 'On standby: connects while WAN1 is down' : 'Takes over while WAN1 is down']
+        : ['As the multi-WAN rules choose', 'As the multi-WAN rules choose'];
+  const always = (choices: WanChoice[]) => {
+    const names = pinned.filter((p) => choices.includes(p.choice)).map((p) => name(p.mac));
+    return names.length ? [`Always: ${count(names.length, 'device', 'devices')}: ${some(names)}`] : [];
+  };
+  return {
+    online: !!up?.up && !!up.gateway,
+    address: up?.address,
+    gateway: up?.gateway,
+    via: m.source === 'wifi' ? `WiFi “${m.ssid ?? ''}”` : m.source === 'usb' ? 'USB phone or modem' : `Port ${m.port ?? '?'}`,
+    idle: m.idle,
+    wan1: [role1, ...always(['wan1', 'wan1_only'])],
+    wan2: [role2, ...always(['wan2', 'wan2_only'])],
+  };
 }

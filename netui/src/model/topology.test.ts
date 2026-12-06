@@ -9,7 +9,9 @@ import { mergeClients } from './clients';
 import labApDump from '../../test/fixtures/ubus/ap/tl-wdr4300/network.interface.dump.json';
 import { findUplink, lanUplink, localSubnets, normalizeSystem, routerMacs } from './network';
 import { normalizeSwitch } from './ports';
-import { buildTopology, channelWidth, isPresent, topoVpn } from './topology';
+import { buildTopology, channelWidth, isPresent, topoVpn, topoWan2 } from './topology';
+import type { MultiWan } from './multiwan';
+import type { Uplink } from './network';
 import type { VpnClient } from './vpnClient';
 import { normalizeWifi } from './wifi';
 
@@ -187,6 +189,46 @@ describe('topoVpn', () => {
     expect(topoVpn({ ...base, mode: 'sites', sites, live: undefined }, name)).toMatchObject({
       connected: false,
       carries: '5 sites: dnsleaktest.com, a.com, b.com and 2 more',
+    });
+  });
+});
+
+describe('topoWan2', () => {
+  const m = { supported: true, enabled: true, source: 'port', port: 'lan4', mode: 'failover', idle: false } as MultiWan;
+  const up: Uplink = { name: 'wanb', up: true, proto: 'dhcp', address: '192.168.8.20', gateway: '192.168.8.1', dns: [] };
+  const name = (mac: string) => (mac === 'aa:bb:cc:dd:ee:01' ? 'TV' : mac);
+
+  it('is absent without multi-WAN', () => {
+    expect(topoWan2(undefined, up, [], name)).toBeUndefined();
+    expect(topoWan2({ ...m, enabled: false }, up, [], name)).toBeUndefined();
+  });
+
+  it('failover: WAN2 takes over, devices pinned to each side listed', () => {
+    const pinned = [
+      { mac: 'aa:bb:cc:dd:ee:01', choice: 'wan2_only' as const },
+      { mac: 'aa:bb:cc:dd:ee:02', choice: 'wan1' as const },
+    ];
+    expect(topoWan2(m, up, pinned, name)).toEqual({
+      online: true,
+      address: '192.168.8.20',
+      gateway: '192.168.8.1',
+      via: 'Port lan4',
+      idle: false,
+      wan1: ['Everything while it is up', 'Always: 1 device: aa:bb:cc:dd:ee:02'],
+      wan2: ['Takes over while WAN1 is down', 'Always: 1 device: TV'],
+    });
+  });
+
+  it('balance, and a standby repeater', () => {
+    expect(topoWan2({ ...m, mode: 'balance' }, up, [], name)).toMatchObject({
+      wan1: ['Shares new connections with WAN2'],
+      wan2: ['Shares new connections with WAN1'],
+    });
+    expect(topoWan2({ ...m, source: 'wifi', ssid: 'Phone', idle: true }, undefined, [], name)).toMatchObject({
+      online: false,
+      idle: true,
+      via: 'WiFi “Phone”',
+      wan2: ['On standby: connects while WAN1 is down'],
     });
   });
 });
