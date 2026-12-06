@@ -3,8 +3,9 @@
 # apk finds it (build/files/etc/apk/keys/flintstone-feed.pem is its key).
 #
 # Needs: the FEED_KEY secret (the feed's private key, PEM) and Pages set to
-# "GitHub Actions" (Settings › Pages). Runs daily so packages that follow
-# upstream releases stay current.
+# deploy from the gh-pages branch (Settings › Pages), which feed/publish.sh
+# replaces; a feed built elsewhere (Unraid) is published the same way. Runs
+# daily so packages that follow upstream releases stay current.
 name: Build package feed
 
 on:
@@ -51,19 +52,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      contents: write # push gh-pages
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: feed-*
           merge-multiple: true
-          path: site
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - id: deploy
-        uses: actions/deploy-pages@v4
+          path: feed/out
+      - name: Publish to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FEED_REPO: ${{ github.repository }}
+        run: feed/publish.sh
