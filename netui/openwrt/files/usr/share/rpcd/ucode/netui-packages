@@ -36,14 +36,38 @@ const BASIC_WPAD = ['wpad-basic', 'wpad-basic-mbedtls', 'wpad-basic-openssl', 'w
 const TLS_LIBS = ['libustream-mbedtls', 'libustream-openssl', 'libustream-wolfssl',
 	'libustream-mbedtls20201210', 'libustream-openssl20201210', 'libustream-wolfssl20201210'];
 
+// Stop a service and keep it from starting at boot.
+const svc_off = (name) => `[ -x /etc/init.d/${name} ] && { /etc/init.d/${name} stop; /etc/init.d/${name} disable; }`;
+
+// `off` runs before a remove: the feature switched off in its own settings
+// (kept, so installing it again brings them back without turning anything
+// on) and its service stopped. Network changes netui made for an add-on
+// (WAN2, DNS over HTTPS, WireGuard, Tailscale) are undone by netui first,
+// through apply/rollback (model/addons.ts).
 const ADDONS = {
-	adblock: { packages: ['adblock-fast'] },
-	portal: { packages: ['opennds'], before: 'portal-off', after: 'rm -f /etc/config/opennds-opkg /etc/config/opennds.apk-new' },
-	multiwan: { packages: ['mwan3'] },
-	usage: { packages: ['nlbwmon'] },
-	sqm: { packages: ['sqm-scripts'] },
-	upnp: { packages: ['luci-app-upnp'], after: '/etc/init.d/rpcd reload' },
-	ddns: { packages: ['luci-app-ddns'], after: '/etc/init.d/rpcd reload' },
+	adblock: {
+		packages: ['adblock-fast'],
+		off: `uci -q set adblock-fast.config.enabled=0; uci commit adblock-fast; ${svc_off('adblock-fast')}; true`,
+	},
+	portal: {
+		packages: ['opennds'], before: 'portal-off', after: 'rm -f /etc/config/opennds-opkg /etc/config/opennds.apk-new',
+		off: `for s in $(uci -q show opennds | sed -n 's/^opennds\\.\\([^.=]*\\)=opennds$/\\1/p'); do uci set opennds.$s.enabled=0; done; uci commit opennds; ${svc_off('opennds')}; true`,
+	},
+	multiwan: { packages: ['mwan3'], off: `${svc_off('mwan3')}; true` },
+	// No on/off option: stopped, its history kept.
+	usage: { packages: ['nlbwmon'], off: `${svc_off('nlbwmon')}; true` },
+	sqm: {
+		packages: ['sqm-scripts'],
+		off: `for s in $(uci -q show sqm | sed -n 's/^sqm\\.\\([^.=]*\\)=queue$/\\1/p'); do uci set sqm.$s.enabled=0; done; uci commit sqm; ${svc_off('sqm')}; true`,
+	},
+	upnp: {
+		packages: ['luci-app-upnp'], after: '/etc/init.d/rpcd reload',
+		off: `uci -q set upnpd.config.enabled=0; uci commit upnpd; ${svc_off('miniupnpd')}; true`,
+	},
+	ddns: {
+		packages: ['luci-app-ddns'], after: '/etc/init.d/rpcd reload',
+		off: `for s in $(uci -q show ddns | sed -n 's/^ddns\\.\\([^.=]*\\)=service$/\\1/p'); do uci set ddns.$s.enabled=0; done; uci commit ddns; ${svc_off('ddns')}; true`,
+	},
 	wireguard: { packages: ['luci-proto-wireguard', 'wireguard-tools', 'kmod-wireguard'], after: '/etc/init.d/rpcd reload' },
 	// Its timers are cron lines, not a service: removing the package leaves
 	// them, and WiFi stays off if a schedule had turned it off. `off` runs
@@ -54,14 +78,21 @@ const ADDONS = {
 		packages: ['wifischedule'],
 		off: 'uci -q set wifi_schedule.@global[0].enabled=0; uci commit wifi_schedule; /usr/bin/wifi_schedule.sh cron; /usr/bin/wifi_schedule.sh start; true',
 	},
-	steering: { packages: ['usteer'] },
+	// No on/off option: stopped; WiFi's own roaming settings stay.
+	steering: { packages: ['usteer'], off: `${svc_off('usteer')}; true` },
 	speedtest: { packages: ['librespeed-cli'], small: ['speedtestcpp'], check: ['librespeed-cli', 'speedtestcpp'] },
 	firmware: { packages: ['owut'] },
 	wol: { packages: ['etherwake'] },
-	doh: { packages: ['https-dns-proxy'], after: '/etc/init.d/https-dns-proxy stop; /etc/init.d/https-dns-proxy disable' },
+	doh: {
+		packages: ['https-dns-proxy'], after: '/etc/init.d/https-dns-proxy stop; /etc/init.d/https-dns-proxy disable',
+		off: `${svc_off('https-dns-proxy')}; true`,
+	},
 	// FlintStone installs Tailscale's own build in /opt/tailscale (it updates itself), not the package.
 	tailscale: { packages: ['tailscale'], files: ['/opt/tailscale/tailscaled'], keep: true },
-	tunnel: { packages: ['cloudflared'] },
+	tunnel: {
+		packages: ['cloudflared'],
+		off: `uci -q set cloudflared.config.enabled=0; uci commit cloudflared; ${svc_off('cloudflared')}; true`,
+	},
 	// Removing the basic build stops the wpad service and installing the full one
 	// does not start it again: restart it, then bring the radios back.
 	mesh: { packages: ['wpad-mbedtls'], check: FULL_WPAD, replaces: BASIC_WPAD, after: '/etc/init.d/wpad restart; sleep 2; wifi', keep: true },

@@ -1,6 +1,11 @@
 import type { AddonKey, PackagesJob, UciConfig } from '../api/types';
-import type { UciOp } from '../api/uci';
+import { sectionsOfType, str, type UciOp } from '../api/uci';
 import { removeTailscaleOps } from './tailscale';
+import { removeMultiWanOps } from './multiwan';
+import { dohDhcpCleanOps } from './doh';
+import { deleteServerOps } from './vpn';
+import { CLIENT_IFACE, deleteClientOps } from './vpnClient';
+import type { Switch } from './ports';
 
 // What each add-on is for, in the words the install dialog and the Add-ons
 // list use. Sizes are the storage each needs once installed (measured with
@@ -75,15 +80,44 @@ export const ADDONS: Record<AddonKey, AddonInfo> = {
  * settings), deleted through apply/rollback before the gateway removes the
  * add-on. Removing it outside netui leaves it; the feature's card offers it.
  */
-const CLEANUP: Partial<Record<AddonKey, (ctx: { network: UciConfig; firewall: UciConfig }) => UciOp[]>> = {
+export interface CleanupCtx {
+  network: UciConfig;
+  firewall: UciConfig;
+  dhcp?: UciConfig;
+  mwan3?: UciConfig;
+  wireless?: UciConfig;
+  /** https-dns-proxy's config. */
+  doh?: UciConfig;
+  sw?: Switch;
+}
+
+/** What each cleanup reads besides network and firewall; the dialog waits for these. */
+export const CLEANUP_NEEDS: Partial<Record<AddonKey, ('dhcp' | 'mwan3' | 'wireless' | 'doh' | 'sw')[]>> = {
+  multiwan: ['mwan3', 'wireless', 'sw'],
+  doh: ['dhcp', 'doh'],
+  wireguard: ['dhcp'],
+};
+
+const CLEANUP: Partial<Record<AddonKey, (ctx: CleanupCtx) => UciOp[]>> = {
   // An interface and a masquerading zone that accepts input, for a device
   // that no longer exists.
   tailscale: removeTailscaleOps,
+  // WAN2 off: its port back to the LAN, the repeater and pinned devices gone.
+  multiwan: (c) => (c.mwan3 && c.sw ? removeMultiWanOps({ ...c, mwan3: c.mwan3, sw: c.sw }) : []),
+  // dnsmasq back on the user's own DNS servers before the proxy goes.
+  doh: (c) => (c.dhcp && c.doh ? dohDhcpCleanOps(c.dhcp, c.doh) : []),
+  // The VPN client (and its chosen-sites routing) and every VPN server.
+  wireguard: (c) => [
+    ...deleteClientOps(c),
+    ...sectionsOfType(c.network, 'interface')
+      .filter((i) => str(i.proto) === 'wireguard' && i['.name'] !== CLIENT_IFACE)
+      .flatMap((i) => deleteServerOps({ iface: i['.name'] }, c)),
+  ],
 };
 
 export const hasCleanup = (addon: AddonKey) => !!CLEANUP[addon];
 
-export function addonCleanupOps(addon: AddonKey, ctx: { network: UciConfig; firewall: UciConfig }): UciOp[] {
+export function addonCleanupOps(addon: AddonKey, ctx: CleanupCtx): UciOp[] {
   return CLEANUP[addon]?.(ctx) ?? [];
 }
 

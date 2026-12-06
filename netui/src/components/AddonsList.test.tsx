@@ -55,7 +55,7 @@ describe('Add-ons on the System page', () => {
     const list = await systemList();
     fireEvent.click(within(list).getByRole('button', { name: 'Remove Tailscale' }));
     const dialog = await screen.findByRole('dialog', { name: 'Remove Tailscale?' });
-    expect(await within(dialog).findByText(/firewall zone netui added for Tailscale/)).toBeTruthy();
+    expect(await within(dialog).findByText(/network settings netui made for Tailscale/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     // Nothing is removed until the config change is confirmed.
     expect(router.calls.some((c) => c.object === 'netui.packages' && c.method === 'remove')).toBe(false);
