@@ -5,7 +5,7 @@
 # build as root), then publishes to gh-pages.
 #
 #   /run/secrets/feed_key   the private signing key (PEM)
-#   /run/secrets/gh_token   a token that can push to the repository (optional:
+#   GITHUB_TOKEN            a token that can push to the repository (optional:
 #                           without it the feed is built but not published)
 #   /work                   src (the checkout), dl (downloads), out (the feed)
 set -euo pipefail
@@ -13,7 +13,7 @@ repo="${REPO:-MowMdown/FlintStone}"
 series="${SERIES:-25.12}"
 owner="${repo%%/*}"
 FEED_KEY="$(cat /run/secrets/feed_key)" || { echo "No signing key at /run/secrets/feed_key" >&2; exit 1; }
-GITHUB_TOKEN="$(cat /run/secrets/gh_token 2>/dev/null || true)"
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"
 builder="$(stat -c %U .)"
 rm -rf /work/out
 mkdir -p /work/dl "/work/out/$series"
@@ -28,5 +28,5 @@ if [ -n "$GITHUB_TOKEN" ]; then
   runuser -u "$builder" -- env GITHUB_TOKEN="$GITHUB_TOKEN" FEED_REPO="$repo" FEED_OUT=/work/out \
     bash /work/src/feed/publish.sh
 else
-  echo "== Built in /work/out; not published (no /run/secrets/gh_token)"
+  echo "== Built in /work/out; not published (no GITHUB_TOKEN)"
 fi

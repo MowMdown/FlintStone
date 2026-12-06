@@ -3,11 +3,11 @@
 # gh-pages branch (GitHub Pages), then it exits. Takes an hour or more the
 # first time (it builds Go); later runs reuse the downloads.
 #
-# Files it needs on Unraid (only root can read them):
-#   /root/.ssh/feed-private-key.pem   the feed's signing key
-#   /root/.ssh/flintstone-gh-token    fine-grained token: this repository,
-#                                     Contents read and write (leave the file
-#                                     out to build without publishing)
+# Needs on Unraid:
+#   /root/.ssh/feed-private-key.pem   the feed's signing key (root only)
+#   GITHUB_TOKEN in this stack's .env  a fine-grained token for this
+#                                     repository, Contents read and write
+#                                     (unset: built but not published)
 # Output: /mnt/user/appdata/flintstone/feed/out/
 services:
   flintstone-feed:
@@ -21,11 +21,11 @@ services:
     volumes:
       - /mnt/user/appdata/flintstone/feed:/work
       - /root/.ssh/feed-private-key.pem:/run/secrets/feed_key:ro
-      - /root/.ssh/flintstone-gh-token:/run/secrets/gh_token:ro
     environment:
       REPO: "MowMdown/FlintStone"
       BRANCH: "dev"
       SERIES: "25.12"
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
     entrypoint:
       - bash
       - -euo
