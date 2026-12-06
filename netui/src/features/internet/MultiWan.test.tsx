@@ -97,6 +97,44 @@ describe('multi-WAN', () => {
     expect(await screen.findByRole('complementary', { name: /WAN2/ })).toBeTruthy();
   });
 
+  it('FlintStone: shows an active repeater\'s WiFi link: network, band, signal and rates', async () => {
+    const r = router;
+    r.configs.network!.wanb = { '.name': 'wanb', '.type': 'interface', '.anonymous': false, '.index': 90, proto: 'dhcp' } as never;
+    r.configs.mwan3!.wanb!.enabled = '1';
+    r.configs.wireless = {
+      ...(r.configs.wireless ?? {}),
+      wanb_sta: { '.name': 'wanb_sta', '.type': 'wifi-iface', '.anonymous': false, '.index': 9, device: 'radio1', mode: 'sta', network: 'wanb', ssid: 'Cafe', encryption: 'psk2' },
+    } as never;
+    const dump = r.live.ifaceDump;
+    r.live.ifaceDump = () => {
+      const d = dump() as { interface: unknown[] };
+      d.interface.push({
+        interface: 'wanb', up: true, pending: false, available: true, uptime: 60, l3_device: 'phy1-sta0', device: 'phy1-sta0', proto: 'dhcp',
+        'ipv4-address': [{ address: '192.168.50.20', mask: 24 }], 'ipv6-address': [],
+        route: [{ target: '0.0.0.0', mask: 0, nexthop: '192.168.50.1' }], 'dns-server': ['192.168.50.1'],
+      });
+      return d;
+    };
+    r.overrides.push((c) => {
+      if (c.object !== 'iwinfo' || (c.args as { device?: string }).device !== 'phy1-sta0') return undefined;
+      if (c.method === 'info') {
+        return { phy: 'phy1', ssid: 'Cafe', bssid: '00:11:22:33:44:55', mode: 'Client', channel: 36, band: '5 GHz', htmode: 'HE80', signal: -61, encryption: { enabled: true, description: 'WPA2 PSK (CCMP)' } };
+      }
+      if (c.method === 'assoclist') {
+        return { results: [{ mac: '00:11:22:33:44:55', signal: -60, noise: -95, inactive: 10, connected_time: 3725, rx: { rate: 864800, packets: 1 }, tx: { rate: 720600, packets: 1 } }] };
+      }
+      return undefined;
+    });
+    renderApp('#/settings/internet');
+    const c = (await screen.findByRole('heading', { name: 'Secondary (WAN2)' })).closest('section') as HTMLElement;
+    expect(await within(c).findByText('WiFi connection')).toBeTruthy();
+    expect(within(c).getByText('5 GHz · channel 36 · WiFi 6 · 80 MHz')).toBeTruthy();
+    expect(within(c).getByText('-60 dBm · Good')).toBeTruthy();
+    expect(within(c).getByText('↓ 864.8 Mbps · ↑ 720.6 Mbps')).toBeTruthy();
+    expect(within(c).getByText('1h 2m')).toBeTruthy();
+    expect(within(c).getByText('WPA2 PSK (CCMP)')).toBeTruthy();
+  });
+
   it('removes WAN2 and gives the port back to the LAN', async () => {
     const c = await card();
     fireEvent.click(within(c).getByRole('button', { name: 'Add WAN2' }));

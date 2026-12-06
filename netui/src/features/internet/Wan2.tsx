@@ -1,11 +1,72 @@
 import { useState } from 'preact/hooks';
-import type { DeviceStatusMap, InterfaceStatus, UciConfig } from '../../api/types';
+import { useQuery } from '@tanstack/react-query';
+import { keys, useThroughput } from '../../api/queries';
+import { read } from '../../api/ubus';
+import type { AssocList, DeviceStatusMap, InterfaceStatus, IwinfoInfo, UciConfig } from '../../api/types';
 import { wan2State, WAN2_STATE, type MultiWan } from '../../model/multiwan';
-import { formatDuration } from '../../lib/format';
+import { formatBitrate, formatBytes, formatDuration } from '../../lib/format';
 import { IconGlobe } from '../../components/icons';
 import { Button, Card, Detail, Dot, Pill, Stat } from '../../components/ui';
 import { MultiWanDrawer } from './MultiWan';
 import { PROTO_LABEL, speed } from './Wan';
+
+const STA_POLL_MS = 5_000;
+
+/** The repeater's link: iwinfo info, and the access point it joined (its only assoclist entry). */
+function useStaLink(ifname: string | undefined) {
+  const info = useQuery({
+    queryKey: keys.wifiInfo(ifname ?? ''),
+    queryFn: () => read<IwinfoInfo>('iwinfo', 'info', { device: ifname }),
+    enabled: !!ifname,
+    refetchInterval: STA_POLL_MS,
+  });
+  const assoc = useQuery({
+    queryKey: keys.assoc(ifname ?? ''),
+    queryFn: async () => (await read<AssocList>('iwinfo', 'assoclist', { device: ifname })).results,
+    enabled: !!ifname,
+    refetchInterval: STA_POLL_MS,
+  });
+  return { info: info.data, ap: assoc.data?.[0] };
+}
+
+const GEN: Record<string, string> = { EHT: 'WiFi 7', HE: 'WiFi 6', VHT: 'WiFi 5', HT: 'WiFi 4' };
+
+/** "HE80" -> "WiFi 6 · 80 MHz". */
+function wifiMode(htmode: string | undefined): string | undefined {
+  const m = /^(EHT|HE|VHT|HT)(\d+)/.exec(htmode ?? '');
+  return m ? `${GEN[m[1]!]} · ${m[2]} MHz` : undefined;
+}
+
+function signalText(dbm: number | undefined): string | undefined {
+  if (dbm == null || dbm === 0) return undefined;
+  const label = dbm >= -55 ? 'Excellent' : dbm >= -67 ? 'Good' : dbm >= -75 ? 'Fair' : 'Weak';
+  return `${dbm} dBm · ${label}`;
+}
+
+const mbps = (kbit: number | undefined) => (kbit ? `${Math.round(kbit / 100) / 10} Mbps` : '—');
+
+/** FlintStone: the joined network, band, signal and link rates, while the repeater is connected. */
+function RepeaterLink({ ifname, ssid }: { ifname: string; ssid?: string }) {
+  const { info, ap } = useStaLink(ifname);
+  if (!info && !ap) return null;
+  const band = [info?.band, info?.channel ? `channel ${info.channel}` : undefined, wifiMode(info?.htmode)].filter(Boolean).join(' · ');
+  return (
+    <div class="pt-4">
+      <p class="pb-1 text-xs font-medium">WiFi connection</p>
+      <Detail
+        rows={[
+          ['Network', `“${info?.ssid ?? ssid ?? ''}”`],
+          ['Access point', info?.bssid || ap?.mac ? <span class="font-mono text-xs">{info?.bssid ?? ap?.mac}</span> : undefined],
+          ['Band', band || undefined],
+          ['Signal', signalText(ap?.signal ?? info?.signal)],
+          ['Link rate', ap ? `↓ ${mbps(ap.rx.rate)} · ↑ ${mbps(ap.tx.rate)}` : info?.bitrate ? mbps(info.bitrate) : undefined],
+          ['Connected for', ap?.connected_time != null ? formatDuration(ap.connected_time) : undefined],
+          ['Security', info?.encryption?.description],
+        ]}
+      />
+    </div>
+  );
+}
 
 const defaultRoute = (i?: InterfaceStatus) => i?.route?.find((r) => r.target === '0.0.0.0' && r.mask === 0);
 
@@ -33,7 +94,10 @@ export function Wan2StatusCard({
   wireless?: UciConfig;
 }) {
   const [editing, setEditing] = useState(false);
-  const dev = devices?.[live?.l3_device ?? live?.device ?? m.port ?? ''];
+  const ifname = live?.l3_device ?? live?.device ?? m.port;
+  const dev = devices?.[ifname ?? ''];
+  // rx: what WAN2 receives, i.e. downloads.
+  const now = useThroughput(ifname).latest;
   const online = !!live?.up && !!defaultRoute(live) && dev?.carrier !== false;
   const state = wan2State(m, online, live?.pending);
   const v4 = live?.['ipv4-address']?.[0];
@@ -86,6 +150,11 @@ export function Wan2StatusCard({
           ...(m.standby ? [['Standby mode', m.idle ? 'Waiting for WAN1 to go down' : 'Awake'] as [string, string]] : []),
           ['Link', m.idle ? 'Disconnected on standby' : link],
           ['MAC address', dev?.macaddr ? <span class="font-mono text-xs">{dev.macaddr}</span> : undefined],
+          ['Traffic now', online && now && now.rx != null && now.tx != null ? `↓ ${formatBitrate(now.rx)} · ↑ ${formatBitrate(now.tx)}` : undefined],
+          [
+            'Received / sent',
+            online && dev ? `↓ ${formatBytes(dev.statistics.rx_bytes)} · ↑ ${formatBytes(dev.statistics.tx_bytes)}` : undefined,
+          ],
           ['DNS servers', live?.['dns-server']?.length ? live['dns-server'].join(', ') : undefined],
           [
             'IPv6',
@@ -99,6 +168,7 @@ export function Wan2StatusCard({
           ],
         ]}
       />
+      {m.source === 'wifi' && online && ifname && <RepeaterLink ifname={ifname} ssid={m.ssid} />}
       {editing && <MultiWanDrawer mwan3={mwan3} network={network} firewall={firewall} wireless={wireless} onClose={() => setEditing(false)} />}
     </Card>
   );
