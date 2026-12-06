@@ -75,7 +75,8 @@ export function ImagesCard() {
     >
       <Detail
         rows={[
-          ['Running', [s.running.flintstone, s.running.version && `OpenWrt ${s.running.version}`].filter(Boolean).join(' · ') || '—'],
+          // The FlintStone release name already includes the OpenWrt version.
+          ['Running', s.running.flintstone || (s.running.version ? `OpenWrt ${s.running.version}` : '—')],
           ['Installed image', describe(s.current)],
           ['Previous image', describe(s.previous)],
         ]}
