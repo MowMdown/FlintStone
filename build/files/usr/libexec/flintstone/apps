@@ -1,0 +1,80 @@
+#!/bin/sh
+# AdGuard Home and Tailscale are not in the image: flintstone-build publishes
+# them next to it, as a release asset (APPS in /etc/flintstone_build, with its
+# sha256). Kept out of the image and out of upgrades, they no longer go
+# through RAM at the first boot after an upgrade (~110 MB).
+#
+#   apps install  download this build's apps, check the sha256, unpack them
+#                 into /opt and start them; retries for 30 minutes. Run at
+#                 boot when one is missing. While AdGuard Home is missing, the
+#                 router's DNS answers on 53 (else nothing would, this
+#                 download included).
+#   apps missing  true when one of the programs is missing
+
+BUILD=${FLINTSTONE_BUILD:-/etc/flintstone_build}
+ROOT=${FLINTSTONE_ROOT:-}
+D=${FLINTSTONE_DIR:-/etc/flintstone}
+LOG=$D/apps.log
+WORK=$ROOT/opt/flintstone/download
+LOCK=${FLINTSTONE_TMP:-/tmp}/flintstone-apps.lock
+AGH=$ROOT/opt/adguardhome/AdGuardHome
+FILES="$AGH $ROOT/opt/tailscale/tailscale $ROOT/opt/tailscale/tailscaled"
+
+field() { sed -n "s/^$1=//p" "$BUILD" 2>/dev/null | head -n1; }
+say() { logger -t flintstone-apps "$*" 2>/dev/null; echo "$*" >>"$LOG"; }
+
+missing() {
+	for f in $FILES; do [ -x "$f" ] || return 0; done
+	return 1
+}
+
+case "$1" in
+missing)
+	missing
+	;;
+install)
+	missing || exit 0
+	mkdir "$LOCK" 2>/dev/null || exit 0
+	trap 'rmdir "$LOCK"; rm -rf "$WORK"' EXIT
+	mkdir -p "$D"
+	: >"$LOG"
+	REPO=$(field REPO) TAG=$(field TAG) APPS=$(field APPS) SUM=$(field APPS_SHA256)
+	[ -n "$REPO" ] && [ -n "$TAG" ] && [ -n "$APPS" ] && [ -n "$SUM" ] || {
+		say "no apps download in this build ($BUILD)"
+		exit 1
+	}
+	# AdGuard Home was the network's DNS: the router's DNS stands in for it.
+	agh_dns=
+	if [ ! -x "$AGH" ] && [ "$(uci -q get dhcp.@dnsmasq[0].port)" = 3053 ]; then
+		agh_dns=1
+		/usr/libexec/flintstone/adguard revert
+		say "AdGuard Home is missing: the router answers DNS until it is installed"
+	fi
+	url="${FLINTSTONE_DL:-https://github.com}/$REPO/releases/download/$TAG/$APPS"
+	say "downloading $url"
+	mkdir -p "$WORK"
+	i=0
+	until curl -fsSL --max-time 600 -o "$WORK/apps.tgz" "$url" >>"$LOG" 2>&1 &&
+		[ "$(sha256sum "$WORK/apps.tgz" | cut -d' ' -f1)" = "$SUM" ]; do
+		i=$((i + 1))
+		if [ "$i" -ge "${FLINTSTONE_TRIES:-60}" ]; then
+			say "could not download the apps after 30 minutes; trying again at the next boot"
+			exit 1
+		fi
+		sleep "${FLINTSTONE_WAIT:-30}"
+	done
+	tar -xzf "$WORK/apps.tgz" -C "$ROOT/" || { say "could not unpack the apps"; exit 1; }
+	say "installed AdGuard Home and Tailscale from $TAG"
+	[ -n "$ROOT" ] && exit 0
+	/etc/init.d/tailscale enabled && /etc/init.d/tailscale restart
+	if [ -n "$agh_dns" ]; then
+		/usr/libexec/flintstone/adguard on
+	elif /etc/init.d/adguardhome enabled; then
+		/etc/init.d/adguardhome restart
+	fi
+	;;
+*)
+	echo "usage: apps install|missing" >&2
+	exit 2
+	;;
+esac

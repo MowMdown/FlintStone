@@ -1,7 +1,8 @@
 #!/bin/sh /etc/rc.common
 # FlintStone: AdGuard Home from AdGuard's own release, in its own folder, so
 # its built-in updater (Settings › General › Updates) can replace itself.
-# Kept across firmware upgrades (/lib/upgrade/keep.d/flintstone-apps).
+# Not in the image: downloaded after a firmware install or upgrade, which
+# keeps its settings and data (/usr/libexec/flintstone/apps).
 START=19
 STOP=89
 USE_PROCD=1

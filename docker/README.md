@@ -42,8 +42,10 @@ All settings are optional; `--help` lists them:
 | `UPDATE_REPO` | `PUBLISH_REPO` | where the router looks for updates |
 
 AdGuard Home and Tailscale are downloaded from their own releases (checksums
-checked) into `/opt` on the router: they update themselves and survive
-firmware upgrades. With `ROUTER_PASSWORD` set, AdGuard Home is ready as the
+checked) into `flintstone-apps-<target>.tar.gz`, published next to the image
+rather than inside it. After a firmware install or upgrade the router
+downloads it (checking the sha256 baked into the image) and unpacks it into
+`/opt`; the apps update themselves, and their settings survive upgrades. With `ROUTER_PASSWORD` set, AdGuard Home is ready as the
 network's DNS (user `admin`, same password) at `http://<router>:3000/`;
 without it, its setup wizard runs there.
 
