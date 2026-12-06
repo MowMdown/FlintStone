@@ -255,6 +255,7 @@ describe('VPN client config', () => {
     });
     expect(out.firewall!.netui_vpnclient_mark).toMatchObject({
       src: 'lan',
+      dest: '*',
       target: 'MARK',
       set_mark: SITES_MARK,
     });

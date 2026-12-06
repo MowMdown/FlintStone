@@ -21,8 +21,9 @@
 // Chosen sites: route_allowed_ips 0, the same table 51 route, and one rule
 // (netui_vpnclient_sites, fwmark SITES_MARK lookup 51). Packets from the LAN to
 // a member of the fw4 set netui_vpnsites4 get the mark (firewall
-// netui_vpnclient_mark, mangle prerouting). Listed IPv4 addresses are the
-// set's entries; listed domains go in dhcp.netui_vpnsites, so dnsmasq adds
+// netui_vpnclient_mark: dest '*' puts it in mangle_prerouting; without a
+// dest fw4 uses mangle_input, which forwarded packets never pass). Listed
+// IPv4 addresses are the set's entries; listed domains go in dhcp.netui_vpnsites, so dnsmasq adds
 // their answers to netui_vpnsites4 (and 6). IPv6 answers are rejected towards
 // the WAN (netui_vpnclient_no6), so devices fall back to IPv4 and the VPN.
 // The mark bit sits clear of mwan3 (0x3F00) and Tailscale (0xff0000).
@@ -319,6 +320,8 @@ function modeSections(d: ClientDraft, firewall: UciConfig): Wanted {
       values: {
         name: 'netui: VPN sites',
         src: lan,
+        // Any destination: fw4 then marks in mangle_prerouting (no dest = mangle_input, the router's own).
+        dest: '*',
         family: 'ipv4',
         proto: 'all',
         ipset: SITES_SET4,
