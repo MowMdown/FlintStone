@@ -7,7 +7,7 @@ import { getSession } from '../../api/ubus';
 import { useApply } from '../../api/useApply';
 import type { Client } from '../../model/clients';
 import { readMultiWan } from '../../model/multiwan';
-import { readWanChoice, validateWanChoice, WAN_CHOICES, wanChoiceOps, wanRuleStale, type WanChoice } from '../../model/wanChoice';
+import { blocksIpv6, readWanChoice, v6RuleName, validateWanChoice, WAN_CHOICES, wanChoiceOps, wanRuleStale, type WanChoice } from '../../model/wanChoice';
 import { useDraft } from '../../lib/useDraft';
 import { Banner, Button, FormSection } from '../../components/ui';
 
@@ -16,6 +16,7 @@ export function DeviceWan({ c, returnTo }: { c: Client; returnTo: string }) {
   const network = useUci('network');
   const mwan3 = useUci('mwan3');
   const dhcp = useUci('dhcp');
+  const firewall = useUci('firewall');
   const current = useMemo(() => (mwan3.data ? readWanChoice(mwan3.data, c.mac) : undefined), [mwan3.data, c.mac]);
   const source = useMemo(() => (current ? { choice: current.choice } : undefined), [current]);
   const { draft, dirty, reset, update } = useDraft<{ choice: WanChoice } | undefined>(source);
@@ -24,7 +25,9 @@ export function DeviceWan({ c, returnTo }: { c: Client; returnTo: string }) {
   if (!m.supported || !m.enabled) return null;
   const admin = !getSession()?.readOnly;
   const error = validateWanChoice(draft.choice, c);
-  const stale = wanRuleStale(current, c);
+  // A device sent to WAN2 before its IPv6 block existed: applying again adds it.
+  const noV6Block = !!firewall.data && blocksIpv6(current.choice) && !firewall.data[v6RuleName(c.mac)];
+  const stale = wanRuleStale(current, c) || noV6Block;
 
   return (
     <FormSection title="Internet connection">
@@ -47,10 +50,17 @@ export function DeviceWan({ c, returnTo }: { c: Client; returnTo: string }) {
           </label>
         ))}
       </div>
+      {blocksIpv6(draft.choice) && (
+        <p class="pb-2 text-xs text-muted">
+          IPv6 to the internet is off for this device (IPv6 only runs over WAN1), so all of its traffic uses WAN2.
+        </p>
+      )}
       {stale && (
         <div class="pb-2">
           <Banner tone="warn" role="status">
-            This device’s address changed since its connection was chosen. Apply again to follow it.
+            {noV6Block && !wanRuleStale(current, c)
+              ? 'This device can still reach the internet over IPv6 through WAN1. Apply again to keep it on WAN2.'
+              : 'This device’s address changed since its connection was chosen. Apply again to follow it.'}
           </Banner>
         </div>
       )}
@@ -67,7 +77,7 @@ export function DeviceWan({ c, returnTo }: { c: Client; returnTo: string }) {
           <Button
             variant="primary"
             disabled={(!dirty && !stale) || !!error || apply.busy}
-            onClick={() => apply.start(wanChoiceOps(draft.choice, c, mwan3.data!, dhcp.data!), { returnTo })}
+            onClick={() => apply.start(wanChoiceOps(draft.choice, c, mwan3.data!, dhcp.data!, firewall.data), { returnTo })}
           >
             Apply
           </Button>

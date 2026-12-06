@@ -1,6 +1,7 @@
 // FlintStone: firmware updates from GitHub releases published by the builder
 // (build/files/usr/libexec/flintstone/update). Errors come back as { error }.
 
+import { useState } from 'preact/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { call, read } from './ubus';
 
@@ -22,9 +23,14 @@ export interface UpdateStatus {
   /** owner/repo checked for updates; empty when the build has none. */
   repo: string;
   latest: LatestBuild | null;
-  state: 'idle' | 'downloading' | 'installing' | 'error';
+  state: 'idle' | 'downloading' | 'verifying' | 'installing' | 'error';
   error: string | null;
+  /** Bytes of the image downloaded so far (while downloading); latest.size is the whole. */
+  downloaded?: number;
 }
+
+/** The router is working on an update: show the update screen. */
+export const updating = (s: UpdateStatus['state'] | undefined) => s === 'downloading' || s === 'verifying' || s === 'installing';
 
 export const updateKey = ['flintstone.update', 'status'] as const;
 
@@ -35,21 +41,35 @@ function check<T extends { error?: string }>(r: T): T {
 
 export function useUpdate() {
   const qc = useQueryClient();
+  // From the click until the router reports the install: it runs in the
+  // background, so the first status after it can still read idle.
+  const [started, setStarted] = useState(0);
   const status = useQuery({
     queryKey: updateKey,
-    queryFn: async () => check(await read<UpdateStatus & { error?: string }>('flintstone.update', 'status')) as UpdateStatus,
-    refetchInterval: (q) => (q.state.data?.state === 'downloading' ? 2_000 : false),
+    queryFn: async () => {
+      // A status carries its own `error` (the last install's, state 'error');
+      // only an answer without a state is the call itself failing.
+      const r = await read<UpdateStatus & { error?: string }>('flintstone.update', 'status');
+      if (!r || typeof r.state !== 'string') throw new Error(r?.error ?? 'no update status');
+      return r as UpdateStatus;
+    },
+    refetchInterval: (q) => (updating(q.state.data?.state) || started ? 1_000 : false),
     retry: false,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: updateKey });
+  const state = status.data?.state;
+  // Starting ends once the router reports it (or fails), or after a minute.
+  const starting = !!started && !updating(state) && state !== 'error' && Date.now() - started < 60_000;
   return {
     status,
+    starting,
     check: async () => {
       check(await call<LatestBuild & { error?: string }>('flintstone.update', 'check', {}, { timeoutMs: 30_000 }));
       await refresh();
     },
     install: async () => {
       check(await call<{ error?: string }>('flintstone.update', 'install'));
+      setStarted(Date.now());
       await refresh();
     },
   };

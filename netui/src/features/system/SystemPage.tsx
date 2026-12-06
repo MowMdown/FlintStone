@@ -30,6 +30,7 @@ import { BusyOverlay, PHASE_TEXT } from './BusyOverlay';
 import { BackupCard } from './Backup';
 import { AdminsCard } from './Admins';
 import { RootPasswordCard } from './RootPassword';
+import { SshCard } from './Ssh';
 import { HttpsCard } from './Https';
 import { AboutCard } from './About';
 import { ModeCard } from './Mode';
@@ -358,6 +359,7 @@ export function SystemPage() {
           <AdminsCard />
           <HttpsCard />
           <RootPasswordCard />
+          <SshCard />
         </div>
         <div class="space-y-4">
           <AboutCard />

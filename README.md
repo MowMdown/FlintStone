@@ -19,9 +19,9 @@ the one it replaces for rollback. Published builds are public: they never
 contain passwords, and a build's own settings (LAN address, WiFi, hostname)
 only apply to a fresh install, never over an existing router's settings.
 
-AdGuard Home (Settings › Internet): a build without ROUTER_PASSWORD leaves it
+AdGuard Home (Firewall & Security › Ad Blocking & Filtering): a build without ROUTER_PASSWORD leaves it
 for AdGuard's own setup wizard. "Set Up AdGuard Home" moves the router's DNS to
-port 3053, AdGuard's wizard takes 53 (pick 3000 for its admin page), and the
+port 3053, AdGuard's wizard (on port 81) takes 53 (pick 3000 for its admin page), and the
 router then sends local names (*.lan) and reverse lookups to itself on 3053.
 
 Packages added on the router (apk add, netui add-ons) are lost when a new
@@ -70,6 +70,7 @@ done). Until then anyone in range can set the router up: do it soon after
 flashing.
 
 With `ROUTER_PASSWORD` set at build time, sign in to netui as `netui` with it.
+Without it, the first sign-in is `netui` / `netui`; the setup wizard replaces it.
 Otherwise:
 
     ssh root@192.168.1.1

@@ -1,13 +1,14 @@
 {
 	"netui": {
-		"description": "FlintStone: operating mode, AdGuard Home status, OS images and rollback, Smart Queues & Priorities (qosify), network boot status, firmware updates from GitHub",
+		"description": "FlintStone: operating mode, AdGuard Home status, OS images and rollback, Smart Queues & Priorities (qosify), network boot status, firmware updates from GitHub, SSH (dropbear and its keys)",
 		"read": {
 			"ubus": {
 				"flintstone.mode": [
 					"status"
 				],
 				"flintstone.adguard": [
-					"status"
+					"status",
+					"stats"
 				],
 				"flintstone.images": [
 					"status"
@@ -17,10 +18,14 @@
 				],
 				"flintstone.update": [
 					"status"
+				],
+				"flintstone.ssh": [
+					"keys"
 				]
 			},
 			"uci": [
-				"qosify"
+				"qosify",
+				"dropbear"
 			]
 		},
 		"write": {
@@ -40,11 +45,19 @@
 				],
 				"flintstone.adguard": [
 					"setup",
-					"revert"
+					"revert",
+					"on",
+					"off",
+					"connect",
+					"disconnect"
+				],
+				"flintstone.ssh": [
+					"set_keys"
 				]
 			},
 			"uci": [
-				"qosify"
+				"qosify",
+				"dropbear"
 			]
 		}
 	},

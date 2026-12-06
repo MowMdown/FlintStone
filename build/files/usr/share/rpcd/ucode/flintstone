@@ -2,7 +2,7 @@
 // FlintStone operating mode for netui: router or access point (behind another
 // router). The switch itself is /usr/libexec/flintstone/mode.
 
-import { readfile, access, popen } from 'fs';
+import { readfile, writefile, access, popen, chmod, rename, unlink } from 'fs';
 import { cursor } from 'uci';
 
 const SAVED = '/etc/flintstone/router';
@@ -79,6 +79,76 @@ function agh_status() {
 	return { installed: true, running, ...agh_ports(), setup };
 }
 
+// AdGuard Home's statistics, through its API with a sign-in the user gave
+// once (root-only, as curl's netrc, so it never shows in a command line).
+const AGH_NETRC = '/etc/flintstone/adguard-netrc';
+
+function agh_get(path, netrc) {
+	const port = agh_ports().web_port;
+	if (!port)
+		return { code: 0 };
+	const p = popen(`curl -s --max-time 5 --netrc-file ${netrc} -w '\n%{http_code}' http://127.0.0.1:${+port}${path} 2>/dev/null`);
+	const out = p?.read('all') ?? '';
+	p?.close();
+	const nl = rindex(out, '\n');
+	return { code: +substr(out, nl + 1), body: nl > 0 ? substr(out, 0, nl) : '' };
+}
+
+// [{ "example.com": 12 }, …] -> [["example.com", 12], …], at most n.
+function top(list, n) {
+	const out = [];
+	for (let o in (type(list) == 'array' ? list : [])) {
+		for (let k, v in o)
+			push(out, [k, +v]);
+		if (length(out) >= n)
+			break;
+	}
+	return out;
+}
+
+function agh_stats() {
+	if (!access(AGH_NETRC))
+		return { connected: false };
+	const r = agh_get('/control/stats', AGH_NETRC);
+	if (r.code == 401 || r.code == 403)
+		return { connected: false, error: 'AdGuard Home no longer accepts the saved sign-in' };
+	if (r.code != 200)
+		return { connected: true, error: 'AdGuard Home did not answer' };
+	let d = null;
+	try { d = json(r.body); } catch (e) {}
+	if (type(d) != 'object')
+		return { connected: true, error: 'AdGuard Home sent something unexpected' };
+	return {
+		connected: true,
+		hours: d.time_units == 'days' ? 24 * length(d.dns_queries ?? []) : length(d.dns_queries ?? []),
+		queries: +d.num_dns_queries || 0,
+		blocked: (+d.num_blocked_filtering || 0) + (+d.num_replaced_safebrowsing || 0) + (+d.num_replaced_parental || 0),
+		avg_ms: int((+d.avg_processing_time || 0) * 1000 + 0.5),
+		top_blocked: top(d.top_blocked_domains, 5),
+		top_clients: top(d.top_clients, 5),
+	};
+}
+
+function netrc_quote(s) {
+	return '"' + replace(replace(s, /\\/g, '\\\\'), /"/g, '\\"') + '"';
+}
+
+function agh_connect(user, pass) {
+	if (type(user) != 'string' || type(pass) != 'string' || !length(user) || !length(pass) ||
+	    length(user) > 128 || length(pass) > 256 || match(user + pass, /[\x00-\x1f]/))
+		return { error: 'Enter the AdGuard Home user name and password.' };
+	const tmp = `${AGH_NETRC}.new`;
+	if (!writefile(tmp, `machine 127.0.0.1 login ${netrc_quote(user)} password ${netrc_quote(pass)}\n`))
+		return { error: 'could not save the sign-in' };
+	chmod(tmp, 0600);
+	const r = agh_get('/control/stats', tmp);
+	if (r.code != 200) {
+		unlink(tmp);
+		return { error: r.code == 401 || r.code == 403 ? 'AdGuard Home did not accept that user name and password.' : 'AdGuard Home did not answer.' };
+	}
+	return rename(tmp, AGH_NETRC) ? { result: true } : { error: 'could not save the sign-in' };
+}
+
 // OS images for rollback (/usr/libexec/flintstone/images).
 const IMAGES = '/opt/flintstone/images';
 const IMAGES_CMD = '/usr/libexec/flintstone/images';
@@ -149,7 +219,42 @@ function update_json(arg) {
 	return code == 0 && j ? j : { error: out || `failed (${code})` };
 }
 
+// SSH keys for dropbear (root): one public key per line. Only the key lines
+// netui understands are kept; anything else in the file is left as it is.
+const KEYS = '/etc/dropbear/authorized_keys';
+const KEY_RE = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+\/]+=*( [^\n]*)?$/;
+
+function ssh_keys() {
+	return filter(map(split(readfile(KEYS) ?? '', '\n'), (l) => trim(l)), (l) => length(l)); // not map(…, trim): map passes the index as trim's second argument
+}
+
+function ssh_set_keys(keys) {
+	if (type(keys) != 'array' || length(keys) > 64)
+		return { error: 'keys must be a list' };
+	const clean = [];
+	for (let k in keys) {
+		k = trim(`${k}`);
+		if (!match(k, KEY_RE) || length(k) > 16384)
+			return { error: `not an SSH public key: ${substr(k, 0, 40)}` };
+		push(clean, k);
+	}
+	const tmp = `${KEYS}.new`;
+	if (!writefile(tmp, length(clean) ? join('\n', clean) + '\n' : ''))
+		return { error: 'could not save the keys' };
+	chmod(tmp, 0600);
+	if (!rename(tmp, KEYS))
+		return { error: 'could not save the keys' };
+	return { result: true };
+}
+
 return {
+	'flintstone.ssh': {
+		keys: { call: () => ({ keys: ssh_keys() }) },
+		set_keys: {
+			args: { keys: [] },
+			call: (req) => ssh_set_keys(req.args.keys),
+		},
+	},
 	'flintstone.update': {
 		status: { call: () => update_json('status') },
 		check: { call: () => update_json('check') },
@@ -176,6 +281,14 @@ return {
 		status: { call: agh_status },
 		setup: { call: () => run_cmd('/usr/libexec/flintstone/adguard setup') },
 		revert: { call: () => run_cmd('/usr/libexec/flintstone/adguard revert') },
+		on: { call: () => run_cmd('/usr/libexec/flintstone/adguard on') },
+		stats: { call: agh_stats },
+		connect: {
+			args: { username: '', password: '' },
+			call: (req) => agh_connect(req.args.username, req.args.password),
+		},
+		disconnect: { call: () => { unlink(AGH_NETRC); return { result: true }; } },
+		off: { call: () => run_cmd('/usr/libexec/flintstone/adguard off') },
 	},
 	'flintstone.mode': {
 		status: { call: status },

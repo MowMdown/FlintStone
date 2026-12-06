@@ -10,6 +10,9 @@
 services:
   flintstone:
     image: ghcr.io/mowmdown/flintstone-builder:latest   # or a tag, e.g. :v0.2.0
+    # Get the newest builder on every Compose Up (Compose Manager's Update Stack
+    # skips stopped containers, and this one is always stopped between builds).
+    pull_policy: always
     container_name: flintstone-builder
     restart: "no"
     volumes:
@@ -26,7 +29,7 @@ services:
 
       # --- Logins ------------------------------------------------------------
       # Root (SSH, LuCI) and netui password; also AdGuard Home's (user admin).
-      # Empty: no password baked in; set it over SSH and finish AdGuard at :3000.
+      # Empty: first sign-in is netui / netui; the setup wizard replaces it.
       ROUTER_PASSWORD: "${ROUTER_PASSWORD:-}"
       NETUI_USER: "netui"
 

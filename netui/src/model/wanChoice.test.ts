@@ -6,7 +6,7 @@ import { sectionsOfType } from '../api/uci';
 import mwan3Recorded from '../../test/fixtures/ubus/bench-v2/gateway.uci.get.mwan3.json';
 import type { Client } from './clients';
 import { removeMultiWanOps } from './multiwan';
-import { assignedDevices, readWanChoice, ruleName, validateWanChoice, wanChoiceOps, wanRuleStale } from './wanChoice';
+import { assignedDevices, readWanChoice, ruleName, v6RuleName, validateWanChoice, wanChoiceOps, wanRuleStale } from './wanChoice';
 
 const mwan3 = () => structuredClone((mwan3Recorded as UciGet).values);
 const dhcp = () => wrxFixtures('plain').uci.dhcp();
@@ -71,4 +71,25 @@ describe('per-device WAN (multi-WAN)', () => {
     const ops = removeMultiWanOps({ network: wrxFixtures('plain').uci.network(), firewall: wrxFixtures('plain').uci.firewall(), mwan3: one.mwan3, sw: { ports: [] } as never });
     expect(ops).toContainEqual({ op: 'delete', config: 'mwan3', section: ruleName(tv.mac) });
   });
+
+  it('keeps a device sent to WAN2 off IPv6 to the internet, and lifts that again', () => {
+    const fw0 = wrxFixtures('plain').uci.firewall();
+    const r = new FakeRouter({ mwan3: mwan3(), dhcp: dhcp(), firewall: fw0 });
+    stageOn(r, wanChoiceOps('wan2_only', tv, r.current('mwan3')!, r.current('dhcp')!, r.current('firewall')));
+    expect(r.current('firewall')![v6RuleName(tv.mac)]).toMatchObject({
+      '.type': 'rule', src: '*', dest: 'wan', family: 'ipv6', src_mac: 'AA:BB:CC:00:11:22', proto: 'all', target: 'REJECT',
+    });
+    // WAN1 first: IPv6 (WAN1 only) agrees with it, so no block.
+    stageOn(r, wanChoiceOps('wan1', tv, r.current('mwan3')!, r.current('dhcp')!, r.current('firewall')));
+    expect(r.current('firewall')![v6RuleName(tv.mac)]).toBeUndefined();
+    stageOn(r, wanChoiceOps('wan2', tv, r.current('mwan3')!, r.current('dhcp')!, r.current('firewall')));
+    expect(r.current('firewall')![v6RuleName(tv.mac)]).toBeDefined();
+    stageOn(r, wanChoiceOps('auto', tv, r.current('mwan3')!, r.current('dhcp')!, r.current('firewall')));
+    expect(r.current('firewall')![v6RuleName(tv.mac)]).toBeUndefined();
+    // Removing WAN2 removes the blocks too.
+    stageOn(r, wanChoiceOps('wan2', tv, r.current('mwan3')!, r.current('dhcp')!, r.current('firewall')));
+    const ops = removeMultiWanOps({ network: wrxFixtures('plain').uci.network(), firewall: r.current('firewall')!, mwan3: r.current('mwan3')!, sw: { ports: [] } as never });
+    expect(ops).toContainEqual({ op: 'delete', config: 'firewall', section: v6RuleName(tv.mac) });
+  });
 });
+

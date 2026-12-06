@@ -2,7 +2,7 @@
 // through it (model/forceDns.ts).
 
 import { useMemo, useState } from 'preact/hooks';
-import { adguardRevert, adguardSetup, useAdGuard, type AdGuardStatus } from '../../api/adguard';
+import { adguardRevert, adguardSetup, adguardSwitch, useAdGuard, type AdGuardStatus } from '../../api/adguard';
 import type { UciConfig } from '../../api/types';
 import { getSession } from '../../api/ubus';
 import { useApply } from '../../api/useApply';
@@ -11,6 +11,7 @@ import { useDraft } from '../../lib/useDraft';
 import { IconExternal } from '../../components/icons';
 import { Banner, Button, Card, Detail, Dot, ToggleRow } from '../../components/ui';
 import { SaveRow } from './Services';
+import { AdGuardStats } from './AdGuardStats';
 import { PLAN } from './Wan';
 
 interface Draft {
@@ -24,11 +25,27 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
   const f = useMemo(() => readForceDns(firewall), [firewall]);
   const source = useMemo<Draft>(() => ({ on: f.on, blockEncrypted: f.blockEncrypted }), [f]);
   const { draft, dirty, reset, update } = useDraft<Draft | undefined>(source);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const s = status.data;
   if (!s?.installed || !draft) return null;
   if (s.setup && !s.setup.configured) return <AdGuardSetup setup={s.setup} refresh={() => void status.refetch()} />;
 
   const admin = !getSession()?.readOnly;
+  // FlintStone: off stops it and gives DNS back to the router.
+  const enabled = s.setup?.enabled ?? true;
+  const flip = async (on: boolean) => {
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      await adguardSwitch(on);
+    } catch (e) {
+      setSwitchError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSwitching(false);
+      void status.refetch();
+    }
+  };
   const port53 = s.dns_port === 53;
   // Forcing needs AdGuard answering on the router's port 53; turning it off is always allowed.
   const canForce = port53 || f.on || f.partial;
@@ -61,6 +78,24 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
         />
       </div>
       <div class="px-4 pb-1">
+        {s.setup && (
+          <ToggleRow
+            label="AdGuard Home"
+            hint={
+              enabled
+                ? 'Blocking ads and trackers for the network. Off: the router answers DNS itself, without blocking; settings are kept.'
+                : 'Off: the router answers DNS itself, without blocking. Its settings are kept for when it is back on.'
+            }
+            checked={enabled}
+            disabled={!admin || switching}
+            onChange={(on) => void flip(on)}
+          />
+        )}
+        {switchError && (
+          <Banner tone="bad" role="alert">
+            {switchError}
+          </Banner>
+        )}
         <ToggleRow
           label="Force all DNS through AdGuard Home"
           hint="Every device’s DNS goes to AdGuard Home, even one set to use its own servers (like 8.8.8.8). It still gets answers, so nothing breaks; they are just filtered."
@@ -84,7 +119,7 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
               it yet. Set its DNS port to 53 in AdGuard Home.
             </Banner>
           )}
-          {draft.on && !s.running && (
+          {draft.on && enabled && !s.running && (
             <Banner tone="bad" role="status">
               AdGuard Home is stopped: with DNS forced to it, devices cannot look up any names.
             </Banner>
@@ -107,6 +142,7 @@ export function AdGuardCard({ firewall }: { firewall: UciConfig }) {
           onReset={reset}
           onApply={() => void apply.start(forceDnsOps(firewall, draft.on, draft.blockEncrypted), PLAN)}
         />
+        {enabled && s.running && <AdGuardStats />}
       </div>
     </Card>
   );
@@ -117,7 +153,8 @@ function AdGuardSetup({ setup, refresh }: { setup: NonNullable<AdGuardStatus['se
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const admin = !getSession()?.readOnly;
-  const wizard = `http://${location.hostname}:3000/`;
+  // The router starts the wizard on 81 (/etc/init.d/adguardhome), leaving 3000 for its admin page.
+  const wizard = `http://${location.hostname}:81/`;
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -142,7 +179,7 @@ function AdGuardSetup({ setup, refresh }: { setup: NonNullable<AdGuardStatus['se
               Admin Web Interface: port <strong>3000</strong> (80 is netui’s).
             </li>
             <li>
-              DNS server: all interfaces, port <strong>53</strong>.
+              DNS server: <strong>All interfaces</strong>, port <strong>53</strong>.
             </li>
             <li>Create the admin account and finish.</li>
           </ol>

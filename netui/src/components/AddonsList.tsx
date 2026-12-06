@@ -4,6 +4,7 @@ import type { AddonKey } from '../api/types';
 import { getSession } from '../api/ubus';
 import { ADDONS } from '../model/addons';
 import { useImages } from '../api/images';
+import { useAdGuard } from '../api/adguard';
 import { AddonDialog } from './AddonDialog';
 import { Button, Pill, Spinner } from './ui';
 
@@ -17,6 +18,7 @@ const KEEP: AddonKey[] = ['mesh', 'https'];
 export function AddonsList({ mac, where, only }: { mac?: string; where?: string; only?: AddonKey[] }) {
   const status = usePackages(mac);
   const flintstone = !!useImages().status.data?.running.flintstone;
+  const adguard = !!useAdGuard().data?.installed;
   const [open, setOpen] = useState<{ addon: AddonKey; action: 'install' | 'remove' } | null>(null);
   const readOnly = !!getSession()?.readOnly;
   if (status.error)
@@ -30,9 +32,13 @@ export function AddonsList({ mac, where, only }: { mac?: string; where?: string;
   if (!status.data) return <Spinner />;
   // FlintStone (this router, not an access point): firmware updates come from
   // its own builds and Smart Queues from qosify, so owut and sqm-scripts are
-  // not offered.
+  // not offered. With AdGuard Home, which filters and encrypts DNS itself, ad
+  // blocking and DNS over HTTPS are not offered either (only removed, if there).
   const hidden: AddonKey[] = flintstone && !mac ? ['firmware', 'sqm'] : [];
-  const keys = (only ?? (Object.keys(ADDONS) as AddonKey[])).filter((k) => status.data!.addons[k] && !hidden.includes(k));
+  const replaced: AddonKey[] = flintstone && !mac && adguard ? ['adblock', 'doh'] : [];
+  const keys = (only ?? (Object.keys(ADDONS) as AddonKey[])).filter(
+    (k) => status.data!.addons[k] && !hidden.includes(k) && !(replaced.includes(k) && !status.data!.addons[k]!.installed),
+  );
   return (
     <>
       <ul class="divide-y divide-line" aria-label="Add-ons">

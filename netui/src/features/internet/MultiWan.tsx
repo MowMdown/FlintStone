@@ -27,7 +27,7 @@ import { sectionsOfType, str } from '../../api/uci';
 import { useDraft } from '../../lib/useDraft';
 import { Drawer, Modal } from '../../components/overlay';
 import { IconEthernet, IconExternal, IconGlobe, IconLock, IconPhone, IconRefresh, IconWifi } from '../../components/icons';
-import { Banner, Button, Card, Detail, Dot, Field, FormSection, Pill, Spinner } from '../../components/ui';
+import { Banner, Button, Card, Detail, Dot, Field, FormSection, Pill, Spinner, ToggleRow } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
 
 const PLAN = { returnTo: '/settings/internet', disruptive: true };
@@ -324,6 +324,14 @@ function MultiWanDrawer({
               </label>
             ))}
           </div>
+          {draft.source === 'wifi' && draft.mode === 'failover' && (
+            <ToggleRow
+              label="Stay idle while WAN1 works"
+              hint="The repeater connects only when WAN1 goes down, and goes idle a minute after it is back. Switching over takes about a minute, and WiFi on that radio pauses for a few seconds each time."
+              checked={draft.standby}
+              onChange={(standby) => update({ standby })}
+            />
+          )}
           <p class="pb-2 text-xs text-muted">
             Each connection is checked by pinging public DNS servers. IPv6 stays on WAN1.
           </p>
@@ -420,7 +428,18 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
           rows={[
             ['Mode', m.mode === 'custom' ? <Pill>Custom policy</Pill> : MODE_TEXT[m.mode].label],
             ['WAN1', <StatusPill s={live?.[WAN1]} />],
-            [`WAN2 (${sourceLabel(m)})`, <StatusPill s={live?.[WAN2]} />],
+            [
+              `WAN2 (${sourceLabel(m)})`,
+              // On standby WAN2 waits while WAN1 works: not a lost connection.
+              m.idle || (m.standby && live?.[WAN1]?.status === 'online' && live?.[WAN2]?.status !== 'online') ? (
+                <span class="inline-flex items-center gap-1.5">
+                  <Dot tone="warn" />
+                  Standby
+                </span>
+              ) : (
+                <StatusPill s={live?.[WAN2]} />
+              ),
+            ],
           ]}
         />
       ) : null}

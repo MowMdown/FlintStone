@@ -7,7 +7,7 @@
 #                    also reachable from the WAN side (ssh, http, https)
 #   PROFILE          device profile (default: glinet_gl-mt6000 for flint2,
 #                    generic for vm)
-#   ROUTER_PASSWORD  root and netui password (optional; else set them over ssh)
+#   ROUTER_PASSWORD  root and netui password (optional; else netui signs in as netui/netui until setup)
 #   NETUI_USER       netui login name (default netui)
 #   HOSTNAME_SET     router name (default FlintStone)
 #   LAN_IP           router address and network size, e.g. 10.42.0.1/16
@@ -43,6 +43,9 @@ set -euo pipefail
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'flintstone-build: %s\n' "$*" >&2; exit 1; }
+# Every download: give up on a stalled connection instead of hanging, and try
+# again a few times (GitHub's downloads sometimes stall).
+curl() { command curl --connect-timeout 20 --speed-limit 1024 --speed-time 60 --max-time 1200 --retry 4 --retry-delay 5 --retry-all-errors "$@"; }
 
 case "${1:-}" in -h|--help|help) sed -n '2,/^set -euo/{/^set -euo/d;p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 
@@ -103,7 +106,12 @@ if [ "$OPENWRT" = latest ]; then
 	OPENWRT="$(curl -fsSL "$DL/.versions.json" | jq -r .stable_version)" || die "cannot read the latest release from $DL"
 fi
 case "$OPENWRT" in 2[5-9].*) ;; *) die "OPENWRT=$OPENWRT: netui's packages are .apk, which needs OpenWrt 25.12 or later" ;; esac
-say "FlintStone ${FLINTSTONE_VERSION} · OpenWrt $OPENWRT · $PROFILE"
+# "FlintStone 2026.12.05 (OpenWrt 25.12.6, acae469)": a release tag if the
+# builder image has one, else the build date; the builder's commit, short.
+commit="${FLINTSTONE_COMMIT:-dev}"
+commit="${commit:0:7}"
+fs_version="${FLINTSTONE_VERSION:-$(date -u +%Y.%m.%d)}"
+say "FlintStone $fs_version · builder $commit · OpenWrt $OPENWRT · $PROFILE"
 
 # --- Image Builder (cached per release, checked against the release's sha256sums)
 base="$DL/releases/$OPENWRT/targets/$TARGET"
@@ -131,9 +139,45 @@ cp /flintstone/packages/*.apk "$work/packages/"
 files="$work/files"
 cp -a /flintstone/files "$files"
 # --- App layer: AdGuard Home and Tailscale from their own releases ($ARCH)
+# Download $1 to $2 with a progress line every 5 seconds (docker logs have no
+# terminal, so no curl progress bar): "AdGuardHome….tar.gz  4.2 of 11.7 MB  38%  2.1 MB/s".
+download() {
+	local name="${1##*/}" total last=0 now pct
+	total="$(command curl -fsSLI --connect-timeout 20 --max-time 30 "$1" 2>/dev/null |
+		awk 'tolower($1) == "content-length:" {n = $2} END {print n + 0}' | tr -d '\r')"
+	rm -f "$2"
+	curl -fsSL -o "$2" "$1" &
+	local pid=$!
+	printf 'downloading %s%s\n' "$name" "$([ "${total:-0}" -gt 0 ] && awk -v t="$total" 'BEGIN {printf " (%.1f MB)", t / 1e6}')"
+	while kill -0 "$pid" 2>/dev/null; do
+		sleep 5
+		kill -0 "$pid" 2>/dev/null || break
+		now="$(stat -c %s "$2" 2>/dev/null || echo 0)"
+		awk -v n="$now" -v l="$last" -v t="${total:-0}" -v f="$name" 'BEGIN {
+			line = sprintf("  %s  %.1f", f, n / 1e6)
+			if (t > 0) line = line sprintf(" of %.1f MB  %d%%", t / 1e6, 100 * n / t); else line = line " MB"
+			printf "%s  %.1f MB/s\n", line, (n - l) / 5e6 }'
+		last="$now"
+	done
+	wait "$pid"
+}
+
+# Files are kept in /cache/files by checksum: a build that needs the same
+# file again (same AdGuard Home, Tailscale or netboot.xyz release) reuses it.
 fetch_verified() { # url sha256 dest
-	curl -fsSL -o "$3" "$1" || die "download failed: $1"
-	[ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch: $1"
+	[ -n "$2" ] || die "no checksum for $1"
+	local keep="/cache/files/$2-${1##*/}"
+	if [ -f "$keep" ] && [ "$(sha256sum "$keep" | cut -d' ' -f1)" = "$2" ]; then
+		printf 'cached %s\n' "${1##*/}"
+	else
+		mkdir -p /cache/files
+		download "$1" "$keep.part" || { rm -f "$keep.part"; die "download failed (after retries): $1"; }
+		[ "$(sha256sum "$keep.part" | cut -d' ' -f1)" = "$2" ] || { rm -f "$keep.part"; die "checksum mismatch: $1"; }
+		mv "$keep.part" "$keep"
+		# Older releases of the same file are not needed again.
+		find /cache/files -name "*-${1##*/}" ! -name "$2-*" -delete 2>/dev/null
+	fi
+	cp "$keep" "$3"
 }
 AGH_VERSION="${AGH_VERSION:-latest}"
 if [ "$AGH_VERSION" = latest ]; then
@@ -180,7 +224,7 @@ chmod 644 "$files"/usr/share/flintstone/netboot/*
 
 
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
-echo "FlintStone ${FLINTSTONE_VERSION} (OpenWrt $OPENWRT, built $(date -u +%F))" >"$files/etc/flintstone_release"
+echo "FlintStone $fs_version (OpenWrt $OPENWRT, $commit)" >"$files/etc/flintstone_release"
 # What the updater compares: this build's tag (the GitHub release's, when
 # published), its target, and where to look for newer ones.
 BUILD_TAG="$TARGET_NAME-$OPENWRT-$(date -u +%Y%m%d-%H%M%S)"
@@ -253,14 +297,23 @@ if [ -n "\$radio" ]; then
 fi
 SETUP
 	fi
+	user="${NETUI_USER:-netui}"
+	[[ "$user" =~ ^[a-z0-9_]+$ ]] && [ "$user" != root ] || die "NETUI_USER must be lowercase letters, digits or _ (not root)"
 	if [ -n "${ROUTER_PASSWORD:-}" ]; then
 		[ "${#ROUTER_PASSWORD}" -ge 8 ] || die "ROUTER_PASSWORD must be at least 8 characters"
-		user="${NETUI_USER:-netui}"
-		[[ "$user" =~ ^[a-z0-9_]+$ ]] && [ "$user" != root ] || die "NETUI_USER must be lowercase letters, digits or _ (not root)"
 		hash="$(printf '%s' "$ROUTER_PASSWORD" | openssl passwd -5 -stdin)"
+		root_line="sed -i 's|^root:[^:]*:|root:$hash:|' /etc/shadow"
+	else
+		# No password in the build: netui's first sign-in is the user name as
+		# password (netui/netui); the setup wizard replaces it. Root stays
+		# without a password until then, as on stock OpenWrt.
+		hash="$(printf '%s' "$user" | openssl passwd -5 -stdin)"
+		root_line=":"
+	fi
+	{
 		cat <<PASS
 # Passwords: only their SHA-256-crypt hash is in the image.
-sed -i 's|^root:[^:]*:|root:$hash:|' /etc/shadow
+$root_line
 uci -q batch <<'UCI'
 set rpcd.$user=login
 set rpcd.$user.username='$user'
@@ -270,7 +323,7 @@ add_list rpcd.$user.write='netui'
 commit rpcd
 UCI
 PASS
-	fi
+	}
 } >"$settings"
 # AdGuard Home on port 53 as the network's DNS; dnsmasq moves to 3053 and keeps
 # DHCP and local names (*.lan, reverse lookups), which AdGuard asks it for.
@@ -318,7 +371,7 @@ uci set firewall.fs_vm_admin=rule
 uci set firewall.fs_vm_admin.name='FlintStone VM: admin from WAN'
 uci set firewall.fs_vm_admin.src='wan'
 uci set firewall.fs_vm_admin.proto='tcp'
-uci set firewall.fs_vm_admin.dest_port='22 80 443 3000'
+uci set firewall.fs_vm_admin.dest_port='22 80 81 443 3000'
 uci set firewall.fs_vm_admin.target='ACCEPT'
 uci commit firewall
 VMWAN
@@ -350,7 +403,8 @@ if [ -n "${PUBLISH_REPO:-}" ]; then
 	name="$(basename "$img")"
 	(cd "$dest" && sha256sum "$name") >"$dest/sha256sums"
 	say "Publishing $BUILD_TAG to $PUBLISH_REPO"
-	api() { curl -fsS -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+	# No retries here: creating a release twice would fail the second time.
+	api() { command curl --connect-timeout 20 --max-time 1200 -fsS -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
 	body="$(jq -n --arg tag "$BUILD_TAG" --arg name "FlintStone $TARGET_NAME · OpenWrt $OPENWRT · $(date -u '+%F %H:%M') UTC" \
 		--arg body "$(cat "$files/etc/flintstone_release")" '{tag_name: $tag, name: $name, body: $body}')"
 	rel="$(api -X POST "https://api.github.com/repos/$PUBLISH_REPO/releases" -d "$body")" || die "cannot create the release in $PUBLISH_REPO"

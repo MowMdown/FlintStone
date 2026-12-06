@@ -12,7 +12,7 @@ export interface AdGuardStatus {
   web_port?: number | null;
   dns_port?: number | null;
   /** FlintStone: set up with AdGuard's own wizard (null without the script). */
-  setup?: { configured: boolean; setting_up: boolean; router_dns_port: number } | null;
+  setup?: { configured: boolean; setting_up: boolean; enabled?: boolean; router_dns_port: number } | null;
 }
 
 export const adguardKey = ['flintstone.adguard', 'status'] as const;
@@ -26,7 +26,7 @@ export function useAdGuard() {
   });
 }
 
-async function act(method: 'setup' | 'revert'): Promise<void> {
+async function act(method: 'setup' | 'revert' | 'on' | 'off'): Promise<void> {
   const r = await call<{ error?: string }>('flintstone.adguard', method);
   if (r?.error) throw new Error(r.error);
 }
@@ -35,4 +35,40 @@ async function act(method: 'setup' | 'revert'): Promise<void> {
 export const adguardSetup = () => act('setup');
 /** Give up on the wizard: the router's DNS back on 53. */
 export const adguardRevert = () => act('revert');
+/** Turn AdGuard Home on or off; off gives DNS back to the router. */
+export const adguardSwitch = (on: boolean) => act(on ? 'on' : 'off');
+
+/** FlintStone: AdGuard Home's statistics, fetched by the router with a sign-in given once. */
+export interface AdGuardStats {
+  connected: boolean;
+  error?: string;
+  /** The period the numbers cover. */
+  hours?: number;
+  queries?: number;
+  blocked?: number;
+  avg_ms?: number;
+  top_blocked?: [string, number][];
+  top_clients?: [string, number][];
+}
+
+export const adguardStatsKey = ['flintstone.adguard', 'stats'] as const;
+
+export function useAdGuardStats(enabled: boolean) {
+  return useQuery({
+    queryKey: adguardStatsKey,
+    queryFn: () => read<AdGuardStats>('flintstone.adguard', 'stats'),
+    enabled,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+}
+
+export async function adguardConnect(username: string, password: string): Promise<void> {
+  const r = await call<{ error?: string }>('flintstone.adguard', 'connect', { username, password }, { timeoutMs: 15_000 });
+  if (r?.error) throw new Error(r.error);
+}
+
+export async function adguardDisconnect(): Promise<void> {
+  await call('flintstone.adguard', 'disconnect');
+}
 

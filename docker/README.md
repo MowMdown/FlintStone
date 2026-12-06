@@ -24,7 +24,7 @@ All settings are optional; `--help` lists them:
 | Setting | Default | |
 |---|---|---|
 | `OPENWRT` | `latest` | OpenWrt release, e.g. `25.12.5` (25.12 or later) |
-| `ROUTER_PASSWORD` | none | root and netui password; without it, set them over ssh (`passwd`, `netui-passwd`) |
+| `ROUTER_PASSWORD` | none | root and netui password; without it, netui's first sign-in is netui / netui until the setup wizard sets one |
 | `NETUI_USER` | `netui` | netui login name |
 | `HOSTNAME_SET` | `FlintStone` | router name |
 | `LAN_IP` | `192.168.1.1/24` | router address and network size, e.g. `10.42.0.1/16` |
@@ -49,6 +49,17 @@ without it, its setup wizard runs there.
 
 Your settings are baked into the firmware (passwords only as hashes, the WiFi
 password as is), so keep the firmware file to yourself.
+
+## On GitHub (no Docker needed)
+
+Actions › **Build firmware** › Run workflow builds the firmware with the
+latest builder image and publishes it as a release in this repository, the
+same as PUBLISH_REPO; routers find it in netui › System › Firmware. Pick the
+OpenWrt release and flint2 or vm when you run it. The other settings are
+repository variables (Settings › Secrets and variables › Actions ›
+Variables: LAN_IP, DHCP_START, DHCP_LIMIT, TIMEZONE, ZONENAME, COUNTRY,
+HOSTNAME_SET, EXTRA_PACKAGES, …); unset ones use the defaults in
+`.github/workflows/firmware.yml`. No passwords: published builds are public.
 
 ## Unraid
 

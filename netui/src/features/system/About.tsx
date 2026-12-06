@@ -1,6 +1,9 @@
 import { useState } from 'preact/hooks';
 import { useSystemBoard } from '../../api/queries';
 import { NETUI_VERSION, RELEASES_PAGE, useNetuiUpdate } from '../../api/update';
+import { useImages } from '../../api/images';
+
+const FLINTSTONE_REPO = 'https://github.com/MowMdown/FlintStone';
 import { formatDuration } from '../../lib/format';
 import { Banner, Button, Card, Detail, Pill, ToggleRow } from '../../components/ui';
 
@@ -88,9 +91,21 @@ function UpdateStatus() {
 
 /** Version and updates, author, license and where to report problems. */
 export function AboutCard() {
+  const fs = useImages().status.data?.running.flintstone;
   return (
     <Card title="About netui">
-      <UpdateStatus />
+      {fs ? (
+        // FlintStone: netui is part of the firmware and updates with it.
+        <Detail
+          rows={[
+            ['Version', <span class="font-medium">{NETUI_VERSION}, FlintStone edition</span>],
+            ['Updates', 'With the firmware (System › Firmware)'],
+            ['FlintStone', <Link href={FLINTSTONE_REPO}>github.com/MowMdown/FlintStone</Link>],
+          ]}
+        />
+      ) : (
+        <UpdateStatus />
+      )}
       <Detail
         rows={[
           ['Made by', 'Matt Jonker'],
