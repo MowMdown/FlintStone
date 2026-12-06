@@ -430,7 +430,15 @@ export function MultiWanCard({ network, firewall }: { network: UciConfig; firewa
             ['WAN1', <StatusPill s={live?.[WAN1]} />],
             [
               `WAN2 (${sourceLabel(m)})`,
-              m.idle ? <Pill>Standby</Pill> : <StatusPill s={live?.[WAN2]} />,
+              // On standby WAN2 waits while WAN1 works: not a lost connection.
+              m.idle || (m.standby && live?.[WAN1]?.status === 'online' && live?.[WAN2]?.status !== 'online') ? (
+                <span class="inline-flex items-center gap-1.5">
+                  <Dot tone="warn" />
+                  Standby
+                </span>
+              ) : (
+                <StatusPill s={live?.[WAN2]} />
+              ),
             ],
           ]}
         />

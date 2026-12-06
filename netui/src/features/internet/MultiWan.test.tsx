@@ -54,6 +54,19 @@ describe('multi-WAN', () => {
     expect(await within(c).findByText('Standby')).toBeTruthy();
   });
 
+  it('FlintStone: shows standby, not a lost connection, while the repeater waits to go idle', async () => {
+    const r = router;
+    r.configs.network!.wanb = { '.name': 'wanb', '.type': 'interface', '.anonymous': false, '.index': 90, proto: 'dhcp' } as never;
+    r.configs.mwan3!.wanb!.enabled = '1';
+    r.configs.wireless = {
+      ...(r.configs.wireless ?? {}),
+      wanb_sta: { '.name': 'wanb_sta', '.type': 'wifi-iface', '.anonymous': false, '.index': 9, device: 'radio0', mode: 'sta', network: 'wanb', ssid: 'Cafe', encryption: 'none', fs_standby: '1' },
+    } as never;
+    const c = await card();
+    expect(await within(c).findByText('Standby')).toBeTruthy();
+    expect(within(c).queryByText('No connection')).toBeNull();
+  });
+
   it('removes WAN2 and gives the port back to the LAN', async () => {
     const c = await card();
     fireEvent.click(within(c).getByRole('button', { name: 'Add WAN2' }));
