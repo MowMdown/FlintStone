@@ -653,6 +653,8 @@ export interface SpeedTestStatus {
   tool: 'librespeed' | 'speedtestcpp' | null;
   running: boolean;
   started: number | null;
+  /** FlintStone: what a run measures now (missing on older routers). */
+  phase?: 'ping' | 'download' | 'upload' | 'both' | null;
   /** Why the last run failed, until the next one starts. */
   error: string | null;
   /** Newest first. */

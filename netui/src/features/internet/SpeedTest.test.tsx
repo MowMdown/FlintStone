@@ -5,6 +5,7 @@ import { seedSpeedTest } from '../../../test/fakeReads/speedtest';
 import { renderApp } from '../../../test/renderApp';
 import type { SpeedTestStatus } from '../../api/types';
 import done from '../../../test/fixtures/ubus/bench-v2/netui.speedtest.status.done.json';
+import running from '../../../test/fixtures/ubus/bench-v2/netui.speedtest.status.running.json';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -32,6 +33,18 @@ describe('speed test', () => {
     expect(within(c).queryByText(/Smart Queues fixes/)).toBeNull();
     expect(router.calls.filter((x) => x.object === 'netui.speedtest' && x.method === 'start')).toHaveLength(1);
   }, 12_000);
+
+  it('shows live speeds and the phase only while a test runs', async () => {
+    seedSpeedTest(router, { ...(running as SpeedTestStatus), phase: 'download' });
+    const c = await card();
+    expect(await within(c).findByText('Measuring download…')).toBeTruthy();
+    expect(within(c).getByText('Download now')).toBeTruthy();
+    expect(within(c).getByText('Upload now')).toBeTruthy();
+    seedSpeedTest(router, done as SpeedTestStatus);
+    const c2 = await card();
+    await within(c2).findByText('913 Mbps');
+    expect(within(c2).queryByText('Download now')).toBeNull();
+  });
 
   it('lists earlier results and shows the last one on the dashboard', async () => {
     const r = (done as SpeedTestStatus).history[0]!;

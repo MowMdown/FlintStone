@@ -1,4 +1,7 @@
 import { useState } from 'preact/hooks';
+import { useInterfaces, useThroughput } from '../../api/queries';
+import { findUplink } from '../../model/network';
+import { TimeSeriesChart } from '../../components/TimeSeriesChart';
 import { useSpeedTest } from '../../api/speedtest';
 import type { SpeedTestResult } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
@@ -29,6 +32,56 @@ function BloatStat({ b }: { b: Bufferbloat | null }) {
       value={<span class={GRADE_TONE[b.grade]}>{b.grade}</span>}
       hint={`${rise(b.download)} down · ${rise(b.upload)} up`}
     />
+  );
+}
+
+const PHASE: Record<string, string> = {
+  ping: 'Measuring ping…',
+  download: 'Measuring download…',
+  upload: 'Measuring upload…',
+  both: 'Measuring download and upload…',
+};
+
+const SERIES = [
+  { label: 'Download', color: '--accent' },
+  { label: 'Upload', color: '--violet' },
+];
+
+/** FlintStone: live WAN rates while a test runs (the dashboard's traffic graph). */
+function LiveSpeed({ phase }: { phase?: string | null }) {
+  const ifaces = useInterfaces();
+  const uplink = ifaces.data ? findUplink(ifaces.data) : undefined;
+  const tp = useThroughput(uplink?.device);
+  // Rates are bytes/s here; mbps() takes bits.
+  const live = (v: number | null | undefined) => (v == null ? '–' : mbps(v * 8));
+  return (
+    <div>
+      {phase && PHASE[phase] && <p class="mb-2 text-sm font-medium">{PHASE[phase]}</p>}
+      <div class="grid grid-cols-2 gap-4">
+        <Stat
+          label="Download now"
+          value={
+            <span class="inline-flex items-center gap-1 text-accent">
+              <IconArrowDown size={16} />
+              {live(tp.latest?.rx)}
+            </span>
+          }
+        />
+        <Stat
+          label="Upload now"
+          value={
+            <span class="inline-flex items-center gap-1 text-violet">
+              <IconArrowUp size={16} />
+              {live(tp.latest?.tx)}
+            </span>
+          }
+        />
+      </div>
+      <div class="mt-3">
+        <TimeSeriesChart data={tp.data} series={SERIES} height={170} formatValue={(v) => formatBitrate(v, 0)} />
+      </div>
+      <p class="mt-1 text-xs text-muted">All traffic on the internet port, updated every 3 s.</p>
+    </div>
   );
 }
 
@@ -71,9 +124,12 @@ export function SpeedTestCard() {
     >
       <div class="space-y-4">
         {s.running && (
-          <p role="status" class="text-muted">
-            Measuring download, then upload, and how much ping rises while the line is busy. This takes about 40 seconds and uses as much data as the line moves in that time.
-          </p>
+          <>
+            <p role="status" class="text-muted">
+              Measuring download, then upload, and how much ping rises while the line is busy. This takes about 40 seconds and uses as much data as the line moves in that time.
+            </p>
+            <LiveSpeed phase={s.phase} />
+          </>
         )}
         {(error ?? s.error) && (
           <Banner tone="bad" role="alert">

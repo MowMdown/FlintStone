@@ -3,7 +3,7 @@
 // (Ookla servers). Each run also measures bufferbloat: ping to PING_HOST while
 // idle, then while the line is busy.
 //
-//   status   a speed test installed, a run in progress, and the last results.
+//   status   a speed test installed, a run in progress (and its phase), and the last results.
 //   start    run a test in the background (about 40 s, and as much data as
 //            the line moves in that time).
 //
@@ -136,6 +136,16 @@ function collect() {
 	return null;
 }
 
+// What a run is measuring now: each step's ping log appears as it starts.
+function phase() {
+	if (!running())
+		return null;
+	for (let p in [['up', 'upload'], ['down', 'download'], ['loaded', 'both']])
+		if (access(`${DIR}/${p[0]}.ping`))
+			return p[1];
+	return 'ping';
+}
+
 const methods = {
 	status: {
 		call: function() {
@@ -147,6 +157,7 @@ const methods = {
 				tool: tool(),
 				running: running(),
 				started: running() ? +(readfile(`${DIR}/started`) ?? 0) : null,
+				phase: phase(),
 				error: length(error) ? error : null,
 				history: history(),
 			};
