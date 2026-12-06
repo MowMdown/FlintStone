@@ -5,7 +5,7 @@ import { read } from '../../api/ubus';
 import type { AssocList, DeviceStatusMap, InterfaceStatus, IwinfoInfo, UciConfig } from '../../api/types';
 import { wan2State, WAN2_STATE, type MultiWan } from '../../model/multiwan';
 import { formatBitrate, formatBytes, formatDuration } from '../../lib/format';
-import { IconGlobe } from '../../components/icons';
+import { IconChevronRight, IconGlobe } from '../../components/icons';
 import { Button, Card, Detail, Dot, Pill, Stat } from '../../components/ui';
 import { MultiWanDrawer } from './MultiWan';
 import { PROTO_LABEL, speed } from './Wan';
@@ -51,8 +51,15 @@ function RepeaterLink({ ifname, ssid }: { ifname: string; ssid?: string }) {
   if (!info && !ap) return null;
   const band = [info?.band, info?.channel ? `channel ${info.channel}` : undefined, wifiMode(info?.htmode)].filter(Boolean).join(' · ');
   return (
-    <div class="pt-4">
-      <p class="pb-1 text-xs font-medium">WiFi connection</p>
+    // Collapsed by default; no `open` prop, so refreshes keep whatever the user chose.
+    <details class="group pt-3">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-4 py-1.5 text-sm [&::-webkit-details-marker]:hidden">
+        <span class="inline-flex items-center gap-1.5 font-medium">
+          <IconChevronRight size={14} class="text-muted transition-transform group-open:rotate-90" />
+          WiFi connection
+        </span>
+        <span class="truncate text-muted">{[info?.band, signalText(ap?.signal ?? info?.signal)].filter(Boolean).join(' · ')}</span>
+      </summary>
       <Detail
         rows={[
           ['Network', `“${info?.ssid ?? ssid ?? ''}”`],
@@ -64,7 +71,7 @@ function RepeaterLink({ ifname, ssid }: { ifname: string; ssid?: string }) {
           ['Security', info?.encryption?.description],
         ]}
       />
-    </div>
+    </details>
   );
 }
 
