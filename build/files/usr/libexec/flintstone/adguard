@@ -17,7 +17,9 @@
 #                   restart AdGuard if that changed (flintstone-vpnsites)
 #
 # dnsmasq keeps DHCP; on 3053 it no longer names itself as the DNS server, so
-# DHCP option 6 hands out the router's address (AdGuard on 53).
+# a router-wide DHCP option 6 hands out the router's address on each network
+# ("6,0.0.0.0": dnsmasq's own address where the request came in), AdGuard on
+# 53. A network's own DNS servers (netui, Content Filtering) still win.
 
 AGH=${FLINTSTONE_AGH:-/opt/adguardhome}
 CONF=$AGH/AdGuardHome.yaml
@@ -29,12 +31,15 @@ WAIT=${FLINTSTONE_AGH_WAIT:-900}
 say() { logger -t flintstone-adguard "$*" 2>/dev/null; echo "$*"; }
 lan_ip() { uci -q get network.lan.ipaddr | cut -d/ -f1; }
 
+ROUTER_DNS='6,0.0.0.0'
+
 dns_to() { # 3053 | 53
-	ip=$(lan_ip)
-	uci -q del_list dhcp.lan.dhcp_option="6,$ip"
+	# Before the router-wide option, only lan had one, with its address.
+	uci -q del_list dhcp.lan.dhcp_option="6,$(lan_ip)"
+	uci -q del_list dhcp.@dnsmasq[0].dhcp_option="$ROUTER_DNS"
 	if [ "$1" = "$PORT" ]; then
 		uci set dhcp.@dnsmasq[0].port="$PORT"
-		uci add_list dhcp.lan.dhcp_option="6,$ip"
+		uci add_list dhcp.@dnsmasq[0].dhcp_option="$ROUTER_DNS"
 	else
 		uci -q delete dhcp.@dnsmasq[0].port
 	fi

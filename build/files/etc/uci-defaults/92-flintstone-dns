@@ -1,0 +1,12 @@
+#!/bin/sh
+# DNS for DHCP clients while AdGuard Home has port 53 (dnsmasq on 3053, where
+# it no longer names itself): one router-wide option, the router's address on
+# each network, in place of the lan-only one older builds set. Runs after
+# every install and upgrade; changes nothing with dnsmasq on 53.
+[ "$(uci -q get dhcp.@dnsmasq[0].port)" = 3053 ] || exit 0
+lan_ip=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
+[ -n "$lan_ip" ] && uci -q del_list dhcp.lan.dhcp_option="6,$lan_ip"
+uci -q del_list dhcp.@dnsmasq[0].dhcp_option='6,0.0.0.0'
+uci add_list dhcp.@dnsmasq[0].dhcp_option='6,0.0.0.0'
+uci commit dhcp
+exit 0
