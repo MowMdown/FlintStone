@@ -117,6 +117,21 @@ const ADDONS = {
 	https: { packages: ['luci-ssl'], check: ['luci-ssl', ...TLS_LIBS], after: '/etc/init.d/uhttpd restart', keep: true },
 };
 
+// FlintStone: packages its own feed (feed/openwrt-packages.txt: keep both
+// lists the same) rebuilds and signs. With the feed listed (tagged
+// @flintstone), installs ask for these as name@flintstone so they come from
+// it; without it (other routers, access points) from OpenWrt as before.
+const FEED_LIST = '/etc/apk/repositories.d/flintstone.list';
+const FEED_PKGS = ['adblock-fast', 'opennds', 'mwan3', 'nlbwmon', 'luci-app-upnp', 'luci-app-ddns',
+	'luci-proto-wireguard', 'wireguard-tools', 'wifischedule', 'usteer', 'librespeed-cli', 'speedtestcpp',
+	'etherwake', 'https-dns-proxy', 'cloudflared', 'luci-ssl'];
+
+function pinned(mgr, pkgs) {
+	if (mgr != 'apk' || !access(FEED_LIST))
+		return pkgs;
+	return map(pkgs, (p) => index(FEED_PKGS, p) >= 0 ? `${p}@flintstone` : p);
+}
+
 // librespeed-cli is 8 MB; below this much free space take speedtestcpp.
 const SMALL_BELOW_KIB = 30 * 1024;
 
@@ -182,7 +197,7 @@ function script(mgr, action, addon, a, pkgs) {
 		s += mgr == 'apk' ? `apk update >/dev/null || return 1\n` : `opkg update >/dev/null || return 1\n`;
 		if (mgr == 'apk') {
 			// Room check from apk's own projection; opkg checks space itself.
-			const want = join(' ', [...map(pkgs, (p) => `'${p}'`), ...map(filter(a.replaces ?? [], installed), (p) => `'!${p}'`)]);
+			const want = join(' ', [...map(pinned(mgr, pkgs), (p) => `'${p}'`), ...map(filter(a.replaces ?? [], installed), (p) => `'!${p}'`)]);
 			s += `mib() { sed -n 's/^OK: \\([0-9.]*\\) MiB.*/\\1/p'; }\n`;
 			s += `b=$(apk add --simulate 2>/dev/null | mib); n=$(apk add --simulate ${want} 2>/dev/null | mib)\n`;
 			s += `need=$(awk "BEGIN{d=($n-$b)*1024+1024; printf \\"%d\\", d<0?0:d}")\n`;
@@ -194,7 +209,7 @@ function script(mgr, action, addon, a, pkgs) {
 		s += `echo "Installing ${join(', ', pkgs)}"\n`;
 		if (mgr == 'apk') {
 			const swap = join(' ', map(filter(a.replaces ?? [], installed), (p) => `'!${p}'`));
-			s += `apk add ${quote_all(pkgs)} ${swap} || return 1\n`;
+			s += `apk add ${quote_all(pinned(mgr, pkgs))} ${swap} || return 1\n`;
 		}
 		else {
 			const old = filter(a.replaces ?? [], installed);

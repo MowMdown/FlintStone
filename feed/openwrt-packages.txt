@@ -1,0 +1,23 @@
+# OpenWrt packages FlintStone rebuilds from the release's own package sources
+# (the SDK's feeds) and signs into its feed, one per line. These are the
+# add-ons netui installs; netui.packages pins them to this feed (FEED_PKGS in
+# netui/openwrt/files/usr/share/rpcd/ucode/netui-packages: keep both lists
+# the same). Not here: kmod-wireguard and wpad-mbedtls, which must match the
+# exact firmware build, and add-ons FlintStone does not offer (owut,
+# sqm-scripts) or ships itself (tailscale).
+adblock-fast
+opennds
+mwan3
+nlbwmon
+luci-app-upnp
+luci-app-ddns
+luci-proto-wireguard
+wireguard-tools
+wifischedule
+usteer
+librespeed-cli
+speedtestcpp
+etherwake
+https-dns-proxy
+cloudflared
+luci-ssl

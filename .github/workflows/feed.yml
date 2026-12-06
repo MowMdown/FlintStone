@@ -25,12 +25,18 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Go packages (cloudflared, librespeed-cli) build Go itself first.
+    timeout-minutes: 150
     strategy:
       matrix:
         sdk: [mediatek-filogic-openwrt-25.12]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: feed/.dl
+          key: feed-dl-${{ matrix.sdk }}-${{ hashFiles('feed/openwrt-packages.txt') }}-${{ github.run_id }}
+          restore-keys: feed-dl-${{ matrix.sdk }}-
       - name: Build and sign
         env:
           FEED_KEY: ${{ secrets.FEED_KEY }}

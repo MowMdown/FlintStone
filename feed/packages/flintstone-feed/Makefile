@@ -34,7 +34,7 @@ endef
 define Package/flintstone-feed/install
 	$(INSTALL_DIR) $(1)/etc/apk/keys $(1)/etc/apk/repositories.d
 	$(INSTALL_DATA) $(FLINTSTONE_SRC)/build/files/etc/apk/keys/flintstone-feed.pem $(1)/etc/apk/keys/
-	echo "$(FEED_URL)/$(ARCH_PACKAGES)/packages.adb" >$(1)/etc/apk/repositories.d/flintstone.list
+	echo "@flintstone $(FEED_URL)/$(ARCH_PACKAGES)/packages.adb" >$(1)/etc/apk/repositories.d/flintstone.list
 endef
 
 $(eval $(call BuildPackage,flintstone-feed))

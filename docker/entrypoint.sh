@@ -221,13 +221,15 @@ chmod 644 "$files"/usr/share/flintstone/netboot/*
 # FlintStone's package feed (feed/, .github/workflows/feed.yml); apk trusts it
 # through etc/apk/keys/flintstone-feed.pem. Only listed once it is online: a
 # feed apk cannot reach fails `apk update`, and with it every add-on install.
+# Tagged: apk takes a package from it only when asked for name@flintstone
+# (netui's add-on installs), never in place of OpenWrt's on its own.
 pkgarch=aarch64_cortex-a53
 feed_repo="${PUBLISH_REPO:-MowMdown/FlintStone}"
 feed_owner="${feed_repo%%/*}"
 feed="https://${feed_owner,,}.github.io/${feed_repo#*/}/${OPENWRT%.*}/$pkgarch/packages.adb"
 if curl -fsI "$feed" >/dev/null 2>&1; then
 	mkdir -p "$files/etc/apk/repositories.d"
-	echo "$feed" >"$files/etc/apk/repositories.d/flintstone.list"
+	echo "@flintstone $feed" >"$files/etc/apk/repositories.d/flintstone.list"
 	say "Package feed $feed"
 else
 	say "Package feed not online yet ($feed): not listed"
