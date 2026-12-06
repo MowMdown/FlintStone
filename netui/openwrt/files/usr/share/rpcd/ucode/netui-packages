@@ -45,7 +45,15 @@ const ADDONS = {
 	upnp: { packages: ['luci-app-upnp'], after: '/etc/init.d/rpcd reload' },
 	ddns: { packages: ['luci-app-ddns'], after: '/etc/init.d/rpcd reload' },
 	wireguard: { packages: ['luci-proto-wireguard', 'wireguard-tools', 'kmod-wireguard'], after: '/etc/init.d/rpcd reload' },
-	schedule: { packages: ['wifischedule'] },
+	// Its timers are cron lines, not a service: removing the package leaves
+	// them, and WiFi stays off if a schedule had turned it off. `off` runs
+	// before a remove: the schedule switched off (entries kept, so the
+	// settings stay but do not apply, also after installing it again), the
+	// timers rebuilt from that (none), and WiFi back on.
+	schedule: {
+		packages: ['wifischedule'],
+		off: 'uci -q set wifi_schedule.@global[0].enabled=0; uci commit wifi_schedule; /usr/bin/wifi_schedule.sh cron; /usr/bin/wifi_schedule.sh start; true',
+	},
 	steering: { packages: ['usteer'] },
 	speedtest: { packages: ['librespeed-cli'], small: ['speedtestcpp'], check: ['librespeed-cli', 'speedtestcpp'] },
 	firmware: { packages: ['owut'] },
@@ -152,6 +160,8 @@ function script(mgr, action, addon, a, pkgs) {
 			s += `echo "Finishing"\n${a.after}\n`;
 	}
 	else {
+		if (a.off)
+			s += `echo "Switching it off"\n${a.off}\n`;
 		s += `echo "Removing ${join(', ', pkgs)}"\n`;
 		s += mgr == 'apk' ? `apk del ${quote_all(pkgs)} || return 1\n` : `opkg remove --autoremove ${quote_all(pkgs)} || return 1\n`;
 		if (a.after && match(a.after, /rpcd reload/))
