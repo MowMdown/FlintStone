@@ -25,6 +25,14 @@ export function updateStep(state: UpdateStatus['state'] | undefined, phase: Rebo
   return 'download';
 }
 
+/** Typical seconds for the steps the router cannot report on (it is not answering then). */
+const TYPICAL_S = { install: 90, restart: 90 };
+
+/** Estimated share done of a step, from the time spent in it: held at 95% until the router is back. */
+export function estimated(step: 'install' | 'restart', seconds: number): number {
+  return Math.min(0.95, seconds / TYPICAL_S[step]);
+}
+
 const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -47,8 +55,12 @@ export function UpdateScreen({
     const t = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(t);
   }, []);
+  // When the current step started, for the estimated bars.
+  const [stepStart, setStepStart] = useState(start);
+  useEffect(() => setStepStart(Date.now()), [step]);
   const at = STEPS.findIndex((s) => s.key === step);
   const elapsed = Math.floor((now - start) / 1_000);
+  const inStep = Math.max(0, (now - stepStart) / 1_000);
 
   const detail: Record<Exclude<UpdateStep, 'back'>, string> = {
     download: size ? `${mb(downloaded ?? 0)} of ${mb(size)}` : 'Downloading from GitHub…',
@@ -83,6 +95,7 @@ export function UpdateScreen({
                     <div class="space-y-1.5 pt-1">
                       <p class="text-sm text-muted">{detail[s.key]}</p>
                       {s.key === 'download' && size ? <Meter value={(downloaded ?? 0) / size} /> : null}
+                      {(s.key === 'install' || s.key === 'restart') && <Meter value={estimated(s.key, inStep)} />}
                     </div>
                   )}
                 </div>

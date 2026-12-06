@@ -6,7 +6,7 @@ import { seedImages } from '../../../test/fakeReads/images';
 import { seedUpdate } from '../../../test/fakeReads/fsUpdate';
 import { seedAdGuard } from '../../../test/fakeReads/adguard';
 import { buildTime } from './FsUpdate';
-import { updateStep } from './UpdateScreen';
+import { estimated, updateStep } from './UpdateScreen';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -67,6 +67,9 @@ describe('FlintStone firmware updates', () => {
     expect(updateStep('installing', 'stopping')).toBe('install');
     expect(updateStep('installing', 'starting')).toBe('restart');
     expect(updateStep('installing', 'checking')).toBe('restart');
+    expect(estimated('install', 0)).toBe(0);
+    expect(estimated('install', 45)).toBe(0.5);
+    expect(estimated('restart', 600)).toBe(0.95);
   });
 
   it('says when this is the newest build', async () => {

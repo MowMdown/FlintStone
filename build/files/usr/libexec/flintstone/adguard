@@ -12,6 +12,9 @@
 #   adguard off     stop AdGuard Home (and at boot); the router's DNS back on 53
 #   adguard on      AdGuard Home on 53 again, the router's DNS on 3053
 #   adguard status  JSON: configured, setting_up, enabled, router_dns_port
+#   adguard sites   send the VPN's chosen sites (dhcp.netui_vpnsites) to the
+#                   router's DNS, which adds their addresses to the VPN's set;
+#                   restart AdGuard if that changed (flintstone-vpnsites)
 #
 # dnsmasq keeps DHCP; on 3053 it no longer names itself as the DNS server, so
 # DHCP option 6 hands out the router's address (AdGuard on 53).
@@ -37,6 +40,33 @@ dns_to() { # 3053 | 53
 	fi
 	uci commit dhcp
 	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+}
+
+# One upstream line '[/a.com/b.com/]127.0.0.1:3053' for the VPN's chosen
+# sites, next to the '[/lan/]' one; any earlier one (not /lan/) is replaced.
+sites_sync() { # sets changed=1 when the file changed
+	changed=0
+	[ -f "$CONF" ] || return 0
+	domains=$(uci -q get dhcp.netui_vpnsites.domain | tr ' ' '/')
+	up=""
+	[ -n "$domains" ] && up="'[/$domains/]127.0.0.1:$PORT'"
+	awk -v up="$up" -v port="]127.0.0.1:$PORT" '
+		/^dns:/ { d = 1; print; next }
+		/^[^ ]/ { d = 0; u = 0 }
+		d && /^  upstream_dns:/ { u = 1; print; if (up != "") print "    - " up; next }
+		u && /^  [^ ]/ { u = 0 }
+		u && /^ +- / && index($0, port) && !index($0, "[/lan/]") { next }
+		{ print }
+	' "$CONF" >"$CONF.sites" || { rm -f "$CONF.sites"; return 1; }
+	if cmp -s "$CONF" "$CONF.sites"; then rm -f "$CONF.sites"; return 0; fi
+	if [ -z "$FLINTSTONE_AGH_NOCHECK" ] && ! "$AGH/AdGuardHome" --check-config -c "$CONF.sites" >/dev/null 2>&1; then
+		rm -f "$CONF.sites"
+		say "could not add the VPN's sites to AdGuard Home's settings"
+		return 1
+	fi
+	chmod 600 "$CONF.sites"
+	mv "$CONF.sites" "$CONF"
+	changed=1
 }
 
 conf_port() { awk '/^dns:/{d=1;next} /^[^ ]/{d=0} d && /^  port:/{print $2; exit}' "$CONF"; }
@@ -102,6 +132,7 @@ finish)
 		cp -p "$CONF.before-flintstone" "$CONF"
 		say "could not add local names to AdGuard Home's settings; it works without them"
 	fi
+	sites_sync
 	"$INIT" restart >/dev/null 2>&1
 	say "AdGuard Home is the network's DNS; the router answers local names on $PORT"
 	;;
@@ -123,6 +154,11 @@ on)
 	"$INIT" restart >/dev/null 2>&1
 	say "AdGuard Home is on: it is the network's DNS again"
 	;;
+sites)
+	sites_sync || exit 1
+	[ "$changed" = 1 ] && "$INIT" enabled 2>/dev/null && "$INIT" restart >/dev/null 2>&1
+	exit 0
+	;;
 status)
 	configured=false setting_up=false enabled=false
 	[ -f "$CONF" ] && grep -q '^users:' "$CONF" && configured=true
@@ -132,7 +168,7 @@ status)
 		"$(uci -q get dhcp.@dnsmasq[0].port || echo 53)"
 	;;
 *)
-	echo "usage: adguard setup|finish|revert|status" >&2
+	echo "usage: adguard setup|finish|revert|on|off|sites|status" >&2
 	exit 2
 	;;
 esac
