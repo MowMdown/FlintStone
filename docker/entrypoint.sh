@@ -225,11 +225,14 @@ chmod 644 "$files"/usr/share/flintstone/netboot/*
 # FlintStone's package feed (feed/, .github/workflows/feed.yml); apk trusts it
 # through etc/apk/keys/flintstone-feed.pem. Only listed once it is online: a
 # feed apk cannot reach fails `apk update`, and with it every add-on install.
-case "$TARGET_NAME" in flint2) pkgarch=aarch64_cortex-a53 ;; vm) pkgarch=x86_64 ;; esac
+# The feed is built for the Flint 2 only: VM images do not list it.
+pkgarch=aarch64_cortex-a53
 feed_repo="${PUBLISH_REPO:-MowMdown/FlintStone}"
 feed_owner="${feed_repo%%/*}"
 feed="https://${feed_owner,,}.github.io/${feed_repo#*/}/${OPENWRT%.*}/$pkgarch/packages.adb"
-if curl -fsI "$feed" >/dev/null 2>&1; then
+if [ "$TARGET_NAME" != flint2 ]; then
+	:
+elif curl -fsI "$feed" >/dev/null 2>&1; then
 	mkdir -p "$files/etc/apk/repositories.d"
 	echo "$feed" >"$files/etc/apk/repositories.d/flintstone.list"
 	say "Package feed $feed"
