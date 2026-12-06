@@ -48,6 +48,14 @@ describe('Add-ons on the System page', () => {
     expect(within(list).queryByText('Tailscale')).toBeNull();
   });
 
+  it('does not list Tailscale on FlintStone, which has it built in', async () => {
+    seedImages(router);
+    seedPackages(router, '', { tailscale: true, wol: true });
+    const list = await systemList();
+    await within(list).findByRole('button', { name: 'Remove Wake-on-LAN' });
+    expect(within(list).queryByText('Tailscale')).toBeNull();
+  });
+
   it('never offers to remove the full WiFi package', async () => {
     seedPackages(router, '', { mesh: true });
     const list = await systemList();
