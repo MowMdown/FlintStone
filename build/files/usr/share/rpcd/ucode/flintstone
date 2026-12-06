@@ -89,10 +89,10 @@ const AGH_NETRC = '/etc/flintstone/adguard-netrc';
 // address, else the one address it listens on (such as the LAN address only,
 // which 127.0.0.1 does not reach). The netrc's "default" entry fits any host.
 function agh_web_host(h) {
-	h = replace(h ?? '', /^['"]|['"]$/g, '');
-	if (h == '' || h == '0.0.0.0' || h == '::' || h == '[::]' || !match(h, /^[0-9A-Za-z.:\[\]-]+$/))
+	h = replace(replace(h ?? '', /['"]/g, ''), /^\[|\]$/g, '');
+	if (h == '' || h == '0.0.0.0' || h == '::' || !match(h, /^[0-9A-Za-z.:-]+$/))
 		return '127.0.0.1';
-	return index(h, ':') >= 0 && substr(h, 0, 1) != '[' ? `[${h}]` : h;
+	return index(h, ':') >= 0 ? `[${h}]` : h;
 }
 
 function agh_get(path, netrc) {
@@ -148,7 +148,7 @@ function netrc_quote(s) {
 
 function agh_connect(user, pass) {
 	if (type(user) != 'string' || type(pass) != 'string' || !length(user) || !length(pass) ||
-	    length(user) > 128 || length(pass) > 256 || match(user + pass, /[\x00-\x1f]/))
+	    length(user) > 128 || length(pass) > 256 || match(user + pass, /[[:cntrl:]]/))
 		return { error: 'Enter the AdGuard Home user name and password.' };
 	const tmp = `${AGH_NETRC}.new`;
 	if (!writefile(tmp, `default login ${netrc_quote(user)} password ${netrc_quote(pass)}\n`))
