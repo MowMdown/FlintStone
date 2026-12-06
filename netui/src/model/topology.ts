@@ -2,13 +2,13 @@
 // clients, as plain layout data. ubus exposes no bridge FDB, so wired clients
 // cannot be pinned to a port: they hang off the wired side grouped by network.
 
-import type { Client } from "./clients";
-import { displayName } from "./clients";
-import type { SystemSummary, Uplink } from "./network";
-import { networkLabel } from "./network";
-import type { Switch, SwitchPort } from "./ports";
-import type { VpnClient } from "./vpnClient";
-import type { WifiModel } from "./wifi";
+import type { Client } from './clients';
+import { displayName } from './clients';
+import type { SystemSummary, Uplink } from './network';
+import { networkLabel } from './network';
+import type { Switch, SwitchPort } from './ports';
+import type { VpnClient } from './vpnClient';
+import type { WifiModel } from './wifi';
 
 export interface TopoClient {
   mac: string;
@@ -23,7 +23,7 @@ export interface TopoPort {
   name: string;
   /** "WAN" for the uplink port, else the netdev name. */
   label: string;
-  role: SwitchPort["role"];
+  role: SwitchPort['role'];
   carrier: boolean;
   speed?: number;
 }
@@ -41,20 +41,8 @@ export interface TopoRadio {
 }
 
 export interface Topology {
-  internet: {
-    online: boolean;
-    viaLan: boolean;
-    iface?: string;
-    address?: string;
-    gateway?: string;
-    proto?: string;
-  };
-  gateway: {
-    name?: string;
-    model?: string;
-    firmware?: string;
-    uptime?: number;
-  };
+  internet: { online: boolean; viaLan: boolean; iface?: string; address?: string; gateway?: string; proto?: string };
+  gateway: { name?: string; model?: string; firmware?: string; uptime?: number };
   ports: TopoPort[];
   /** Wired clients by network. */
   wired: { network: string; label: string; clients: TopoClient[] }[];
@@ -85,78 +73,38 @@ export function channelWidth(htmode: string | undefined): string | undefined {
  * A reservation or block rule alone is not presence.
  */
 export function isPresent(c: Client): boolean {
-  return (
-    !!c.wireless ||
-    c.leaseExpires !== undefined ||
-    (!!c.ip && c.ip !== c.reservation?.ip)
-  );
+  return !!c.wireless || c.leaseExpires !== undefined || (!!c.ip && c.ip !== c.reservation?.ip);
 }
 
-const byName = (a: TopoClient, b: TopoClient) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+const byName = (a: TopoClient, b: TopoClient) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 function topoClient(c: Client): TopoClient {
-  return {
-    mac: c.mac,
-    name: displayName(c),
-    ip: c.ip,
-    signal: c.wireless?.signal,
-    ssid: c.wireless?.ssid,
-  };
+  return { mac: c.mac, name: displayName(c), ip: c.ip, signal: c.wireless?.signal, ssid: c.wireless?.ssid };
 }
 
-export function buildTopology({
-  system,
-  uplink,
-  viaLan = false,
-  sw,
-  wifi,
-  clients,
-}: TopologyInput): Topology {
+export function buildTopology({ system, uplink, viaLan = false, sw, wifi, clients }: TopologyInput): Topology {
   const present = clients.filter(isPresent);
 
   const radios: TopoRadio[] = (wifi?.radios ?? []).map((r) => {
     const members = (wifi?.wlans ?? []).flatMap((w) =>
-      w.members
-        .filter((m) => m.radio === r.section)
-        .map((m) => ({ ssid: w.ssid, member: m })),
+      w.members.filter((m) => m.radio === r.section).map((m) => ({ ssid: w.ssid, member: m })),
     );
-    const ifnames = new Set(
-      members.map((m) => m.member.ifname).filter(Boolean),
-    );
+    const ifnames = new Set(members.map((m) => m.member.ifname).filter(Boolean));
     return {
       section: r.section,
       band: r.bandLabel,
       enabled: r.enabled,
-      channel:
-        r.live?.channel != null
-          ? String(r.live.channel)
-          : r.channel === "auto"
-            ? "Auto"
-            : r.channel,
+      channel: r.live?.channel != null ? String(r.live.channel) : r.channel === 'auto' ? 'Auto' : r.channel,
       width: channelWidth(r.htmode),
-      ssids: [
-        ...new Set(
-          members
-            .filter((m) => m.member.enabled && r.enabled)
-            .map((m) => m.ssid),
-        ),
-      ],
-      clients: present
-        .filter(
-          (c) => c.wireless && !c.wireless.ap && ifnames.has(c.wireless.ifname),
-        )
-        .map(topoClient)
-        .sort(byName),
+      ssids: [...new Set(members.filter((m) => m.member.enabled && r.enabled).map((m) => m.ssid))],
+      clients: present.filter((c) => c.wireless && !c.wireless.ap && ifnames.has(c.wireless.ifname)).map(topoClient).sort(byName),
     };
   });
 
   const placed = new Set(radios.flatMap((r) => r.clients.map((c) => c.mac)));
   const otherWireless: TopoClient[] = [];
   // Stations on adopted access points hang off those devices, not this router's radios.
-  for (const c of present.filter(
-    (x) => x.wireless && !x.wireless.ap && !placed.has(x.mac),
-  )) {
+  for (const c of present.filter((x) => x.wireless && !x.wireless.ap && !placed.has(x.mac))) {
     // Not matched by ifname (e.g. the radio is down in UCI but still serving):
     // fall back to the only radio on the same band.
     const sameBand = radios.filter((r) => r.band === c.wireless!.band);
@@ -167,58 +115,30 @@ export function buildTopology({
 
   const groups = new Map<string, TopoClient[]>();
   for (const c of present.filter((x) => !x.wireless)) {
-    const key = c.network ?? "";
+    const key = c.network ?? '';
     groups.set(key, [...(groups.get(key) ?? []), topoClient(c)]);
   }
   const wired = [...groups]
-    .map(([network, cs]) => ({
-      network,
-      label: network ? networkLabel(network) : "Other",
-      clients: cs.sort(byName),
-    }))
+    .map(([network, cs]) => ({ network, label: network ? networkLabel(network) : 'Other', clients: cs.sort(byName) }))
     // Named networks first ("lan" before "iot"), unknown last.
-    .sort((a, b) =>
-      a.network === ""
-        ? 1
-        : b.network === ""
-          ? -1
-          : a.network === "lan"
-            ? -1
-            : b.network === "lan"
-              ? 1
-              : a.label.localeCompare(b.label),
-    );
+    .sort((a, b) => (a.network === '' ? 1 : b.network === '' ? -1 : a.network === 'lan' ? -1 : b.network === 'lan' ? 1 : a.label.localeCompare(b.label)));
 
   const ports: TopoPort[] = (sw?.ports ?? [])
-    .map((p) => ({
-      name: p.name,
-      label: p.role === "wan" ? "WAN" : p.name,
-      role: p.role,
-      carrier: p.carrier,
-      speed: p.speed,
-    }))
-    .sort((a, b) => (a.role === "wan" ? -1 : b.role === "wan" ? 1 : 0));
+    .map((p) => ({ name: p.name, label: p.role === 'wan' ? 'WAN' : p.name, role: p.role, carrier: p.carrier, speed: p.speed }))
+    .sort((a, b) => (a.role === 'wan' ? -1 : b.role === 'wan' ? 1 : 0));
 
   return {
     internet: {
       // Static WANs stay up without a cable; trust the port's link too. An
       // access point's WAN port is unused, so its link says nothing.
-      online:
-        !!uplink?.up &&
-        !!uplink.gateway &&
-        (viaLan || sw?.ports.find((p) => p.role === "wan")?.carrier !== false),
+      online: !!uplink?.up && !!uplink.gateway && (viaLan || sw?.ports.find((p) => p.role === 'wan')?.carrier !== false),
       viaLan,
       iface: uplink?.name,
       address: uplink?.address,
       gateway: uplink?.gateway,
       proto: uplink?.proto,
     },
-    gateway: {
-      name: system?.hostname,
-      model: system?.model,
-      firmware: system?.version,
-      uptime: system?.uptime,
-    },
+    gateway: { name: system?.hostname, model: system?.model, firmware: system?.version, uptime: system?.uptime },
     ports,
     wired,
     radios,
@@ -239,39 +159,27 @@ export interface TopoVpn {
 
 /** "a, b, c and 2 more" */
 function some(xs: string[]): string {
-  return xs.length <= 3
-    ? xs.join(", ")
-    : `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more`;
+  return xs.length <= 3 ? xs.join(', ') : `${xs.slice(0, 3).join(', ')} and ${xs.length - 3} more`;
 }
 
-const count = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Undefined while the VPN client is not set up or switched off. */
-export function topoVpn(
-  c: VpnClient | undefined,
-  name: (ip: string) => string,
-): TopoVpn | undefined {
+export function topoVpn(c: VpnClient | undefined, name: (ip: string) => string): TopoVpn | undefined {
   if (!c?.enabled) return undefined;
   const carries =
-    c.mode === "all"
-      ? "All internet traffic, every device and the router"
-      : c.mode === "some"
+    c.mode === 'all'
+      ? 'All internet traffic, every device and the router'
+      : c.mode === 'some'
         ? c.devices.length
-          ? `${count(c.devices.length, "device", "devices")}: ${some(c.devices.map(name))}`
-          : "No devices chosen"
+          ? `${count(c.devices.length, 'device', 'devices')}: ${some(c.devices.map(name))}`
+          : 'No devices chosen'
         : c.sites.length
-          ? `${count(c.sites.length, "site", "sites")}: ${some(c.sites)}`
-          : "No sites chosen";
+          ? `${count(c.sites.length, 'site', 'sites')}: ${some(c.sites)}`
+          : 'No sites chosen';
   const rest =
-    c.mode === "all"
-      ? `Only the VPN connection itself${c.killSwitch ? " (kill switch on: nothing else if the VPN drops)" : ""}`
-      : "Everything else";
-  return {
-    connected: !!c.live?.connected,
-    address: c.address,
-    endpoint: c.endpoint,
-    carries,
-    rest,
-  };
+    c.mode === 'all'
+      ? `Only the VPN connection itself${c.killSwitch ? ' (kill switch on: nothing else if the VPN drops)' : ''}`
+      : 'Everything else';
+  return { connected: !!c.live?.connected, address: c.address, endpoint: c.endpoint, carries, rest };
 }

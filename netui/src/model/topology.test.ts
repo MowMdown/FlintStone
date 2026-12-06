@@ -1,36 +1,24 @@
-import { describe, expect, it } from "vitest";
-import type {
-  AssocStation,
-  DhcpLeases,
-  HostHints,
-  InterfaceDump,
-  IwinfoInfo,
-} from "../api/types";
-import wrxLeases from "../../test/fixtures/ubus/dl-wrx36/plain/luci-rpc.getDHCPLeases.json";
-import wrxHints from "../../test/fixtures/ubus/dl-wrx36/plain/luci-rpc.getHostHints.json";
-import wrxInfo0 from "../../test/fixtures/ubus/dl-wrx36/plain/iwinfo.info.phy0-ap0.json";
-import wrxInfo1 from "../../test/fixtures/ubus/dl-wrx36/plain/iwinfo.info.phy1-ap0.json";
-import { fixtures, wrxFixtures } from "../../test/fixtures";
-import { mergeClients } from "./clients";
-import labApDump from "../../test/fixtures/ubus/ap/tl-wdr4300/network.interface.dump.json";
-import {
-  findUplink,
-  lanUplink,
-  localSubnets,
-  normalizeSystem,
-  routerMacs,
-} from "./network";
-import { normalizeSwitch } from "./ports";
-import { buildTopology, channelWidth, isPresent, topoVpn } from "./topology";
-import type { VpnClient } from "./vpnClient";
-import { normalizeWifi } from "./wifi";
+import { describe, expect, it } from 'vitest';
+import type { AssocStation, DhcpLeases, HostHints, InterfaceDump, IwinfoInfo } from '../api/types';
+import wrxLeases from '../../test/fixtures/ubus/dl-wrx36/plain/luci-rpc.getDHCPLeases.json';
+import wrxHints from '../../test/fixtures/ubus/dl-wrx36/plain/luci-rpc.getHostHints.json';
+import wrxInfo0 from '../../test/fixtures/ubus/dl-wrx36/plain/iwinfo.info.phy0-ap0.json';
+import wrxInfo1 from '../../test/fixtures/ubus/dl-wrx36/plain/iwinfo.info.phy1-ap0.json';
+import { fixtures, wrxFixtures } from '../../test/fixtures';
+import { mergeClients } from './clients';
+import labApDump from '../../test/fixtures/ubus/ap/tl-wdr4300/network.interface.dump.json';
+import { findUplink, lanUplink, localSubnets, normalizeSystem, routerMacs } from './network';
+import { normalizeSwitch } from './ports';
+import { buildTopology, channelWidth, isPresent, topoVpn } from './topology';
+import type { VpnClient } from './vpnClient';
+import { normalizeWifi } from './wifi';
 
 const leases: DhcpLeases = wrxLeases;
 const hints: HostHints = wrxHints;
 const info0: IwinfoInfo = wrxInfo0;
 const info1: IwinfoInfo = wrxInfo1;
 
-const PHONE = "3a:7c:12:9e:44:01";
+const PHONE = '3a:7c:12:9e:44:01';
 
 // Shape taken from iwinfo assoclist; see test/fixtures/ubus/README.md.
 const station: AssocStation = {
@@ -44,23 +32,16 @@ const station: AssocStation = {
 };
 
 function wrxTopology(stations: AssocStation[] = []) {
-  const wrx = wrxFixtures("plain");
+  const wrx = wrxFixtures('plain');
   const network = wrx.uci.network();
   const firewall = wrx.uci.firewall();
   const devices = wrx.deviceStatus();
   const subnets = localSubnets(network, firewall, wrx.ifaceDump());
   const wifi = normalizeWifi(wrx.uci.wireless(), [
-    { ifname: "phy0-ap0", info: info0, stations },
-    { ifname: "phy1-ap0", info: info1, stations: [] },
+    { ifname: 'phy0-ap0', info: info0, stations },
+    { ifname: 'phy1-ap0', info: info1, stations: [] },
   ]);
-  const clients = mergeClients({
-    leases,
-    hints,
-    dhcp: wrx.uci.dhcp(),
-    assoc: wifi.assoc,
-    routerMacs: routerMacs(devices),
-    subnets,
-  });
+  const clients = mergeClients({ leases, hints, dhcp: wrx.uci.dhcp(), assoc: wifi.assoc, routerMacs: routerMacs(devices), subnets });
   return buildTopology({
     system: normalizeSystem(wrx.systemBoard(), wrx.systemInfo()),
     uplink: findUplink(wrx.ifaceDump()),
@@ -70,104 +51,60 @@ function wrxTopology(stations: AssocStation[] = []) {
   });
 }
 
-describe("buildTopology on the DL-WRX36", () => {
-  it("lays out gateway, ports with WAN first, and both radios", () => {
+describe('buildTopology on the DL-WRX36', () => {
+  it('lays out gateway, ports with WAN first, and both radios', () => {
     const t = wrxTopology();
-    expect(t.gateway).toMatchObject({ model: "Dynalink DL-WRX36" });
+    expect(t.gateway).toMatchObject({ model: 'Dynalink DL-WRX36' });
     // WAN unplugged: no default route.
     expect(t.internet.online).toBe(false);
-    expect(t.ports.map((p) => p.label)).toEqual([
-      "WAN",
-      "lan1",
-      "lan2",
-      "lan3",
-      "lan4",
-    ]);
-    expect(t.ports.find((p) => p.name === "lan1")).toMatchObject({
-      carrier: true,
-      speed: 1000,
-      role: "lan",
-    });
+    expect(t.ports.map((p) => p.label)).toEqual(['WAN', 'lan1', 'lan2', 'lan3', 'lan4']);
+    expect(t.ports.find((p) => p.name === 'lan1')).toMatchObject({ carrier: true, speed: 1000, role: 'lan' });
     expect(t.radios).toEqual([
-      expect.objectContaining({
-        section: "radio0",
-        band: "5 GHz",
-        channel: "36",
-        width: "80 MHz",
-        ssids: ["netui-test"],
-      }),
-      expect.objectContaining({
-        section: "radio1",
-        band: "2.4 GHz",
-        channel: "1",
-        width: "20 MHz",
-        ssids: ["netui-test"],
-      }),
+      expect.objectContaining({ section: 'radio0', band: '5 GHz', channel: '36', width: '80 MHz', ssids: ['netui-test'] }),
+      expect.objectContaining({ section: 'radio1', band: '2.4 GHz', channel: '1', width: '20 MHz', ssids: ['netui-test'] }),
     ]);
   });
 
-  it("puts the wired client under LAN and leaves the router itself out", () => {
+  it('puts the wired client under LAN and leaves the router itself out', () => {
     const t = wrxTopology();
     expect(t.wired).toEqual([
       {
-        network: "lan",
-        label: "LAN",
-        clients: [
-          {
-            mac: "00:00:5e:00:53:01",
-            name: "workstation",
-            ip: "192.168.1.137",
-            signal: undefined,
-            ssid: undefined,
-          },
-        ],
+        network: 'lan',
+        label: 'LAN',
+        clients: [{ mac: '00:00:5e:00:53:01', name: 'workstation', ip: '192.168.1.137', signal: undefined, ssid: undefined }],
       },
     ]);
   });
 
-  it("hangs wireless clients off their radio with signal, even without an SSID from iwinfo", () => {
+  it('hangs wireless clients off their radio with signal, even without an SSID from iwinfo', () => {
     const t = wrxTopology([station]);
-    expect(t.radios[0]!.clients).toEqual([
-      expect.objectContaining({ mac: PHONE, signal: -61 }),
-    ]);
+    expect(t.radios[0]!.clients).toEqual([expect.objectContaining({ mac: PHONE, signal: -61 })]);
     expect(t.radios[1]!.clients).toEqual([]);
     expect(t.otherWireless).toEqual([]);
     expect(t.wired[0]!.clients.map((c) => c.mac)).not.toContain(PHONE);
   });
 });
 
-describe("buildTopology on an access point", () => {
-  it("is online through the LAN although the WAN port has no cable", () => {
-    const wrx = wrxFixtures("plain");
-    const sw = normalizeSwitch(
-      wrx.uci.network(),
-      wrx.uci.firewall(),
-      wrx.deviceStatus(),
-      wrx.board(),
-    );
-    expect(sw.ports.find((p) => p.role === "wan")?.carrier).toBe(false);
-    const uplink = lanUplink(
-      labApDump as InterfaceDump,
-      new Set(["wan", "wan6"]),
-    );
-    expect(
-      buildTopology({ uplink, viaLan: true, sw, clients: [] }).internet,
-    ).toMatchObject({
+describe('buildTopology on an access point', () => {
+  it('is online through the LAN although the WAN port has no cable', () => {
+    const wrx = wrxFixtures('plain');
+    const sw = normalizeSwitch(wrx.uci.network(), wrx.uci.firewall(), wrx.deviceStatus(), wrx.board());
+    expect(sw.ports.find((p) => p.role === 'wan')?.carrier).toBe(false);
+    const uplink = lanUplink(labApDump as InterfaceDump, new Set(['wan', 'wan6']));
+    expect(buildTopology({ uplink, viaLan: true, sw, clients: [] }).internet).toMatchObject({
       online: true,
       viaLan: true,
-      iface: "lan",
-      address: "192.168.1.174",
-      gateway: "192.168.1.1",
+      iface: 'lan',
+      address: '192.168.1.174',
+      gateway: '192.168.1.1',
     });
     // The same uplink on a gateway still needs the WAN port's link.
-    expect(buildTopology({ uplink, sw, clients: [] }).internet.online).toBe(
-      false,
-    );
+    expect(buildTopology({ uplink, sw, clients: [] }).internet.online).toBe(false);
   });
 });
 
-describe("buildTopology on the dev container", () => {
-  it("works with no radios and an online uplink", () => {
+describe('buildTopology on the dev container', () => {
+  it('works with no radios and an online uplink', () => {
     const devices = fixtures.deviceStatus();
     const network = fixtures.uci.network();
     const firewall = fixtures.uci.firewall();
@@ -188,93 +125,68 @@ describe("buildTopology on the dev container", () => {
     expect(t.internet.online).toBe(true);
     expect(t.radios).toEqual([]);
     expect(t.ports.length).toBeGreaterThan(0);
-    expect(t.wired.flatMap((g) => g.clients.map((c) => c.name))).toContain(
-      "laptop",
-    );
+    expect(t.wired.flatMap((g) => g.clients.map((c) => c.name))).toContain('laptop');
     // Every present client is placed exactly once.
-    expect(t.wired.flatMap((g) => g.clients)).toHaveLength(
-      clients.filter(isPresent).length,
-    );
+    expect(t.wired.flatMap((g) => g.clients)).toHaveLength(clients.filter(isPresent).length);
   });
 });
 
-describe("helpers", () => {
-  it("reads the channel width from htmode", () => {
-    expect(channelWidth("HE80")).toBe("80 MHz");
-    expect(channelWidth("VHT160")).toBe("160 MHz");
-    expect(channelWidth("HT40+")).toBe("40 MHz");
-    expect(channelWidth("NOHT")).toBeUndefined();
+describe('helpers', () => {
+  it('reads the channel width from htmode', () => {
+    expect(channelWidth('HE80')).toBe('80 MHz');
+    expect(channelWidth('VHT160')).toBe('160 MHz');
+    expect(channelWidth('HT40+')).toBe('40 MHz');
+    expect(channelWidth('NOHT')).toBeUndefined();
     expect(channelWidth(undefined)).toBeUndefined();
   });
 
-  it("does not count a bare reservation as present", () => {
-    expect(
-      isPresent({
-        mac: "a",
-        randomMac: false,
-        ip: "10.0.0.5",
-        reservation: { section: "s", ip: "10.0.0.5" },
-      }),
-    ).toBe(false);
-    expect(
-      isPresent({
-        mac: "a",
-        randomMac: false,
-        ip: "10.0.0.5",
-        leaseExpires: 100,
-      }),
-    ).toBe(true);
+  it('does not count a bare reservation as present', () => {
+    expect(isPresent({ mac: 'a', randomMac: false, ip: '10.0.0.5', reservation: { section: 's', ip: '10.0.0.5' } })).toBe(false);
+    expect(isPresent({ mac: 'a', randomMac: false, ip: '10.0.0.5', leaseExpires: 100 })).toBe(true);
   });
 });
 
-describe("topoVpn", () => {
+describe('topoVpn', () => {
   const base: VpnClient = {
     enabled: true,
     up: true,
-    endpoint: "203.0.113.7:51820",
-    address: "10.2.0.2",
-    mode: "all",
+    endpoint: '203.0.113.7:51820',
+    address: '10.2.0.2',
+    mode: 'all',
     devices: [],
     sites: [],
     killSwitch: false,
-    live: { connected: true } as VpnClient["live"],
+    live: { connected: true } as VpnClient['live'],
   };
-  const name = (ip: string) => (ip === "10.0.0.10" ? "Desktop" : ip);
+  const name = (ip: string) => (ip === '10.0.0.10' ? 'Desktop' : ip);
 
-  it("is absent while the VPN is off", () => {
+  it('is absent while the VPN is off', () => {
     expect(topoVpn(undefined, name)).toBeUndefined();
     expect(topoVpn({ ...base, enabled: false }, name)).toBeUndefined();
   });
 
-  it("whole network: the internet connection only carries the tunnel", () => {
+  it('whole network: the internet connection only carries the tunnel', () => {
     expect(topoVpn({ ...base, killSwitch: true }, name)).toEqual({
       connected: true,
-      address: "10.2.0.2",
-      endpoint: "203.0.113.7:51820",
-      carries: "All internet traffic, every device and the router",
-      rest: "Only the VPN connection itself (kill switch on: nothing else if the VPN drops)",
+      address: '10.2.0.2',
+      endpoint: '203.0.113.7:51820',
+      carries: 'All internet traffic, every device and the router',
+      rest: 'Only the VPN connection itself (kill switch on: nothing else if the VPN drops)',
     });
   });
 
-  it("chosen devices by name, everything else direct", () => {
-    expect(
-      topoVpn(
-        { ...base, mode: "some", devices: ["10.0.0.10", "10.0.1.5"] },
-        name,
-      ),
-    ).toMatchObject({
-      carries: "2 devices: Desktop, 10.0.1.5",
-      rest: "Everything else",
+  it('chosen devices by name, everything else direct', () => {
+    expect(topoVpn({ ...base, mode: 'some', devices: ['10.0.0.10', '10.0.1.5'] }, name)).toMatchObject({
+      carries: '2 devices: Desktop, 10.0.1.5',
+      rest: 'Everything else',
     });
   });
 
-  it("chosen sites, shortened past three", () => {
-    const sites = ["dnsleaktest.com", "a.com", "b.com", "c.com", "d.com"];
-    expect(
-      topoVpn({ ...base, mode: "sites", sites, live: undefined }, name),
-    ).toMatchObject({
+  it('chosen sites, shortened past three', () => {
+    const sites = ['dnsleaktest.com', 'a.com', 'b.com', 'c.com', 'd.com'];
+    expect(topoVpn({ ...base, mode: 'sites', sites, live: undefined }, name)).toMatchObject({
       connected: false,
-      carries: "5 sites: dnsleaktest.com, a.com, b.com and 2 more",
+      carries: '5 sites: dnsleaktest.com, a.com, b.com and 2 more',
     });
   });
 });
