@@ -2,20 +2,8 @@ import { useState } from 'preact/hooks';
 import { LoginError, TransportError, login, type Session } from '../../api/ubus';
 import { Banner, Button } from '../../components/ui';
 
-// The last user name that signed in on this browser, so the form starts with
-// it; "netui" (the login netui-passwd creates) the first time.
-const LAST_USER = 'netui.login.lastUser';
-
-function lastUser(): string {
-  try {
-    return localStorage.getItem(LAST_USER) || 'netui';
-  } catch {
-    return 'netui';
-  }
-}
-
 export function LoginPage({ notice, onLogin }: { notice?: string | null; onLogin: (s: Session) => void }) {
-  const [username, setUsername] = useState(lastUser);
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,13 +13,7 @@ export function LoginPage({ notice, onLogin }: { notice?: string | null; onLogin
     setBusy(true);
     setError(null);
     try {
-      const session = await login(username, password);
-      try {
-        localStorage.setItem(LAST_USER, username);
-      } catch {
-        // Private mode or full storage: the form starts with "netui" again.
-      }
-      onLogin(session);
+      onLogin(await login(username, password));
     } catch (err) {
       setError(
         err instanceof LoginError
