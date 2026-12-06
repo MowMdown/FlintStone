@@ -93,3 +93,25 @@ describe('per-device WAN (multi-WAN)', () => {
   });
 });
 
+
+describe('device rule names', () => {
+  it('fit mwan3\'s 15 characters', () => {
+    expect(ruleName('DA:A1:19:00:01:11')).toBe('fsddaa119000111');
+    expect(ruleName('DA:A1:19:00:01:11').length).toBeLessThanOrEqual(15);
+  });
+
+  it('replaces an older, over-long fs_dev_ rule, keeping it first', () => {
+    const mwan3 = {
+      fs_dev_daa119000111: { '.name': 'fs_dev_daa119000111', '.type': 'rule', '.index': 0, src_ip: '10.0.0.50', family: 'ipv4', proto: 'all', use_policy: 'wanb_wan' },
+      https: { '.name': 'https', '.type': 'rule', '.index': 1, proto: 'tcp', dest_port: '443', use_policy: 'balanced' },
+    } as unknown as UciConfig;
+    expect(readWanChoice(mwan3, 'da:a1:19:00:01:11')).toEqual({ choice: 'wan2', ip: '10.0.0.50' });
+    expect(assignedDevices(mwan3).map((d) => d.mac)).toEqual(['da:a1:19:00:01:11']);
+    const c = { mac: 'da:a1:19:00:01:11', ip: '10.0.0.50', reservation: { section: 'h1', ip: '10.0.0.50' } } as unknown as Client;
+    const ops = wanChoiceOps('wan1', c, mwan3, {});
+    expect(ops[0]).toEqual({ op: 'delete', config: 'mwan3', section: 'fs_dev_daa119000111' });
+    expect(ops).toContainEqual(expect.objectContaining({ op: 'add', config: 'mwan3', name: 'fsddaa119000111' }));
+    expect(ops).toContainEqual({ op: 'delete', config: 'mwan3', section: 'https' });
+    expect(wanChoiceOps('auto', c, mwan3, {})).toEqual([{ op: 'delete', config: 'mwan3', section: 'fs_dev_daa119000111' }]);
+  });
+});

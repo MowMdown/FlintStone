@@ -1,6 +1,8 @@
 // FlintStone: which internet connection a device uses with multi-WAN.
 //
-// One mwan3 rule per device, fs_dev_<mac>, matching its reserved IPv4
+// One mwan3 rule per device, fsd<mac> (mwan3 skips names over 15 characters;
+// older netui wrote fs_dev_<mac>, which uci-defaults/93-flintstone-mwan3
+// renames), matching its reserved IPv4
 // address (mwan3 matches addresses, not MACs) and pointing at one of mwan3's
 // stock policies. mwan3 takes the first matching rule, so these rules are kept
 // ahead of every other rule (the stock https and default rules): any other
@@ -27,11 +29,17 @@ export const WAN_CHOICES: Record<WanChoice, { label: string; hint: string; polic
   wan2_only: { label: 'WAN2 only', hint: 'Uses WAN2 only: no internet while WAN2 is down.', policy: 'wanb_only' },
 };
 
-const PREFIX = 'fs_dev_';
-export const ruleName = (mac: string) => PREFIX + mac.toLowerCase().replace(/[^0-9a-f]/g, '');
+const hex = (mac: string) => mac.toLowerCase().replace(/[^0-9a-f]/g, '');
+const PREFIX = 'fsd';
+/** Too long for mwan3 (19 characters): read and removed, never written. */
+const OLD_PREFIX = 'fs_dev_';
+export const ruleName = (mac: string) => PREFIX + hex(mac);
+/** A device's rule, under either name. */
+export const isDeviceRule = (name: string) => /^fsd[0-9a-f]{12}$/.test(name) || name.startsWith(OLD_PREFIX);
+const macOfRule = (name: string) => name.slice(name.startsWith(OLD_PREFIX) ? OLD_PREFIX.length : PREFIX.length);
 const V6_PREFIX = 'fs_dev6_';
 /** The firewall rule that keeps a device sent to WAN2 off IPv6 to the internet. */
-export const v6RuleName = (mac: string) => V6_PREFIX + mac.toLowerCase().replace(/[^0-9a-f]/g, '');
+export const v6RuleName = (mac: string) => V6_PREFIX + hex(mac);
 
 /** Choices that put WAN2 first: IPv6 (WAN1 only) would bypass them. */
 export const blocksIpv6 = (choice: WanChoice) => choice === 'wan2' || choice === 'wan2_only';
@@ -69,7 +77,7 @@ export interface DeviceWan {
 }
 
 export function readWanChoice(mwan3: UciConfig, mac: string): DeviceWan {
-  const r = mwan3[ruleName(mac)];
+  const r = mwan3[ruleName(mac)] ?? mwan3[OLD_PREFIX + hex(mac)];
   if (!r) return { choice: 'auto' };
   const policy = str(r.use_policy);
   const choice = (Object.keys(WAN_CHOICES) as WanChoice[]).find((k) => WAN_CHOICES[k].policy === policy) ?? 'auto';
@@ -78,12 +86,15 @@ export function readWanChoice(mwan3: UciConfig, mac: string): DeviceWan {
 
 /** Devices with a WAN of their own: rule name -> choice and address. */
 export function assignedDevices(mwan3: UciConfig): { section: string; mac: string; choice: WanChoice; ip?: string }[] {
+  const seen = new Set<string>();
   return sectionsOfType(mwan3, 'rule')
-    .filter((r) => r['.name'].startsWith(PREFIX))
-    .map((r) => {
-      const hex = r['.name'].slice(PREFIX.length);
-      const mac = hex.match(/../g)?.join(':') ?? hex;
-      return { section: r['.name'], mac, ...readWanChoice(mwan3, mac) };
+    .filter((r) => isDeviceRule(r['.name']))
+    .flatMap((r) => {
+      const h = macOfRule(r['.name']);
+      if (seen.has(h)) return [];
+      seen.add(h);
+      const mac = h.match(/../g)?.join(':') ?? h;
+      return [{ section: r['.name'], mac, ...readWanChoice(mwan3, mac) }];
     });
 }
 
@@ -105,12 +116,12 @@ function ruleValues(choice: Exclude<WanChoice, 'auto'>, ip: string) {
 /** Delete-and-add ops that put every rule not ours behind ours, keeping their order and values. */
 function keepOursFirst(mwan3: UciConfig, adding: boolean): UciOp[] {
   const rules = sectionsOfType(mwan3, 'rule');
-  const lastOurs = rules.reduce((n, r, i) => (r['.name'].startsWith(PREFIX) ? i : n), -1);
-  const firstOther = rules.findIndex((r) => !r['.name'].startsWith(PREFIX));
+  const lastOurs = rules.reduce((n, r, i) => (isDeviceRule(r['.name']) ? i : n), -1);
+  const firstOther = rules.findIndex((r) => !isDeviceRule(r['.name']));
   if (firstOther < 0 || (!adding && firstOther > lastOurs)) return [];
   const ops: UciOp[] = [];
   for (const r of rules.slice(firstOther)) {
-    if (r['.name'].startsWith(PREFIX)) continue;
+    if (isDeviceRule(r['.name'])) continue;
     const values = Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('.'))) as Record<string, string | string[]>;
     ops.push({ op: 'delete', config: 'mwan3', section: r['.name'] });
     ops.push({ op: 'add', config: 'mwan3', type: 'rule', name: r['.name'], values });
@@ -126,9 +137,12 @@ function keepOursFirst(mwan3: UciConfig, adding: boolean): UciOp[] {
 export function wanChoiceOps(choice: WanChoice, c: Client, mwan3: UciConfig, dhcp: UciConfig, fw?: UciConfig): UciOp[] {
   const name = ruleName(c.mac);
   const rule = mwan3[name];
-  if (choice === 'auto') return [...(rule ? [{ op: 'delete' as const, config: 'mwan3' as const, section: name }] : []), ...v6Ops(choice, c.mac, fw)];
+  // An over-long name from older netui, which mwan3 skipped: replaced.
+  const old = OLD_PREFIX + hex(c.mac);
+  const dropOld: UciOp[] = mwan3[old] ? [{ op: 'delete', config: 'mwan3', section: old }] : [];
+  if (choice === 'auto') return [...dropOld, ...(rule ? [{ op: 'delete' as const, config: 'mwan3' as const, section: name }] : []), ...v6Ops(choice, c.mac, fw)];
   const ip = wanAddress(c)!;
-  const ops: UciOp[] = [];
+  const ops: UciOp[] = [...dropOld];
 
   // A fixed address, so the rule keeps matching this device.
   const r = c.reservation;
