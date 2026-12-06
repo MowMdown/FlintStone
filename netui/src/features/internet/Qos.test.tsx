@@ -19,6 +19,20 @@ describe('Smart Queues & Priorities (FlintStone, qosify)', () => {
     expect(screen.queryByText('Smart Queues', { selector: 'h2, h3' })).toBeNull();
   });
 
+  it('flags Smart Queues when hardware offloading is on', async () => {
+    renderApp('#/settings/internet');
+    const name = /Hardware acceleration is on/;
+    expect(within(await card()).queryByRole('img', { name })).toBeNull();
+    const fw = router.current('firewall')!;
+    const d = Object.values(fw).find((x) => x['.type'] === 'defaults')!;
+    resetRouter({
+      qosify: structuredClone((qosify as UciGet).values),
+      firewall: { ...fw, [d['.name']]: { ...d, flow_offloading: '1', flow_offloading_hw: '1' } },
+    });
+    renderApp('#/settings/internet');
+    expect(await screen.findAllByRole('img', { name })).not.toHaveLength(0);
+  });
+
   it('turns shaping and gaming priority on through the apply flow', async () => {
     renderApp('#/settings/internet');
     const c = await card();

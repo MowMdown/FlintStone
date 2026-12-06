@@ -10,6 +10,7 @@ import { useDraft } from '../../lib/useDraft';
 import { Card, Field, ToggleRow } from '../../components/ui';
 import { SaveRow } from './Services';
 import { PLAN } from './Wan';
+import { HwOffloadWarning } from './Offload';
 
 const CATEGORY_TEXT: Record<Category, { label: string; hint: string }> = {
   gaming: { label: 'Gaming first', hint: 'Xbox, PlayStation and Steam online play go ahead of everything else.' },
@@ -17,7 +18,7 @@ const CATEGORY_TEXT: Record<Category, { label: string; hint: string }> = {
 };
 
 /** `wan2`: what WAN2 is (multi-WAN), when there is one. */
-export function QosCard({ cfg, wan2 }: { cfg: UciConfig; wan2?: string }) {
+export function QosCard({ cfg, wan2, fw }: { cfg: UciConfig; wan2?: string; fw?: UciConfig }) {
   const apply = useApply();
   const q = useMemo(() => readQos(cfg), [cfg]);
   const source = useMemo(() => qosDraft(q), [q]);
@@ -40,6 +41,7 @@ export function QosCard({ cfg, wan2 }: { cfg: UciConfig; wan2?: string }) {
     <Card title="Smart Queues & Priorities">
       <ToggleRow
         label="Smart Queues"
+        badge={<HwOffloadWarning fw={fw} />}
         hint="Keeps latency low while the line is busy by shaping traffic just below its speed. Set the limits to about 90% of a measured speed test. Small-packet traffic (games, voice, DNS) automatically goes ahead of big downloads."
         checked={draft.enabled}
         disabled={!admin}

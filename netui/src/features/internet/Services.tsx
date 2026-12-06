@@ -24,6 +24,7 @@ import { Drawer, Modal } from '../../components/overlay';
 import { IconGlobe, IconPlus, IconTrash } from '../../components/icons';
 import { Banner, Button, Card, Dot, Empty, Field, FormSection, Pill, Spinner, ToggleRow } from '../../components/ui';
 import { PLAN, Secret } from './Wan';
+import { HwOffloadWarning } from './Offload';
 
 /** Reset / Apply for an inline card form, shown once it is edited. */
 export function SaveRow({ dirty, valid, onReset, onApply }: { dirty: boolean; valid: boolean; onReset: () => void; onApply: () => void }) {
@@ -63,7 +64,7 @@ function Mbps({ label, value, error, onInput }: { label: string; value: string; 
 // ---------------------------------------------------------------------------
 // Smart Queues
 
-export function SqmCard({ cfg, wanL3 }: { cfg: UciConfig; wanL3: string }) {
+export function SqmCard({ cfg, wanL3, fw }: { cfg: UciConfig; wanL3: string; fw?: UciConfig }) {
   const apply = useApply();
   const q = useMemo(() => normalizeSqm(cfg, wanL3), [cfg, wanL3]);
   const source = useMemo(() => sqmDraft(q), [q]);
@@ -75,6 +76,7 @@ export function SqmCard({ cfg, wanL3 }: { cfg: UciConfig; wanL3: string }) {
     <Card title="Smart Queues">
       <ToggleRow
         label="Smart Queues"
+        badge={<HwOffloadWarning fw={fw} />}
         hint="Keeps latency low while the line is busy by shaping traffic just below its speed. Set the limits to about 90% of a measured speed test."
         checked={draft.enabled}
         onChange={(enabled) => update({ enabled })}

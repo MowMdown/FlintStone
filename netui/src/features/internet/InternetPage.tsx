@@ -108,7 +108,7 @@ export function InternetPage() {
           )}
           <MultiWanCard network={network.data} firewall={firewall.data} />
           <SpeedTestCard />
-          {qosify.data ? <QosCard cfg={qosify.data} wan2={wan2Label(network.data)} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} />}
+          {qosify.data ? <QosCard cfg={qosify.data} wan2={wan2Label(network.data)} fw={firewall.data} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} fw={firewall.data} />}
           {firewall.data && <OffloadCard fw={firewall.data} sqm={sqm.data} qosify={qosify.data} />}
           {upnpd.data && !gone('upnp') && <UpnpCard cfg={upnpd.data} />}
           {ddns.data && !gone('ddns') && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}

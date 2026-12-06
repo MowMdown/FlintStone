@@ -6,6 +6,7 @@ import { getSession } from '../../api/ubus';
 import { useApply } from '../../api/useApply';
 import { hardwareBypasses, offloadOps, readOffload, type Offload } from '../../model/offload';
 import { Banner, Card, Segmented } from '../../components/ui';
+import { IconWarning } from '../../components/icons';
 import { SaveRow } from './Services';
 import { PLAN } from './Wan';
 
@@ -14,6 +15,17 @@ const HINT: Record<Offload, string> = {
   software: 'Faster routing with less CPU. Speed limits and Smart Queues still work.',
   hardware: 'Fastest. The network chip moves traffic itself, skipping Smart Queues, speed limits and pauses.',
 };
+
+/** Yellow triangle for a setting hardware offloading skips; nothing when it is off. */
+export function HwOffloadWarning({ fw }: { fw?: UciConfig }) {
+  if (!fw || readOffload(fw) !== 'hardware') return null;
+  const tip = 'Hardware acceleration is on, so this may not work. Switch Acceleration to Software.';
+  return (
+    <span class="text-warn" title={tip} aria-label={tip} role="img">
+      <IconWarning size={16} />
+    </span>
+  );
+}
 
 export function OffloadCard({ fw, sqm, qosify }: { fw: UciConfig; sqm?: UciConfig; qosify?: UciConfig }) {
   const apply = useApply();
