@@ -642,6 +642,9 @@ export interface SpeedTestResult {
   upload: number;
   ping: number;
   jitter: number;
+  /** Median ping in ms: idle, then under load (per direction, or the whole run
+   * for speedtestcpp). Missing on runs from before bufferbloat was measured. */
+  latency?: { idle: number | null; download?: number | null; upload?: number | null; loaded?: number | null };
   server?: string;
 }
 

@@ -3,6 +3,7 @@ import { useSpeedTest } from '../../api/speedtest';
 import type { SpeedTestResult } from '../../api/types';
 import { formatBitrate } from '../../lib/format';
 import { relativeTime } from '../../model/events';
+import { bloated, bufferbloat, type Bufferbloat } from '../../model/bufferbloat';
 import { IconArrowDown, IconArrowUp } from '../../components/icons';
 import { Banner, Button, Card, Spinner, Stat } from '../../components/ui';
 import { AddonCard } from '../../components/InstallAddon';
@@ -16,6 +17,21 @@ const when = (r: SpeedTestResult) =>
     timeStyle: 'short',
   });
 
+const GRADE_TONE: Record<string, string> = { 'A+': 'text-ok', A: 'text-ok', B: 'text-ok', C: 'text-warn', D: 'text-bad', F: 'text-bad' };
+
+const rise = (ms: number | null) => (ms == null ? '–' : `+${Math.round(ms)} ms`);
+
+function BloatStat({ b }: { b: Bufferbloat | null }) {
+  if (!b) return <Stat label="Bufferbloat" value="–" hint="Not measured" />;
+  return (
+    <Stat
+      label="Bufferbloat"
+      value={<span class={GRADE_TONE[b.grade]}>{b.grade}</span>}
+      hint={`${rise(b.download)} down · ${rise(b.upload)} up`}
+    />
+  );
+}
+
 export function SpeedTestCard() {
   const { status, start } = useSpeedTest();
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +44,7 @@ export function SpeedTestCard() {
     );
   }
   const [last, ...earlier] = s.history;
+  const bloat = last ? bufferbloat(last) : null;
   const run = async () => {
     setError(null);
     try {
@@ -55,7 +72,7 @@ export function SpeedTestCard() {
       <div class="space-y-4">
         {s.running && (
           <p role="status" class="text-muted">
-            Measuring download, then upload. This takes about 30 seconds and uses as much data as the line moves in that time.
+            Measuring download, then upload, and how much ping rises while the line is busy. This takes about 40 seconds and uses as much data as the line moves in that time.
           </p>
         )}
         {(error ?? s.error) && (
@@ -65,7 +82,7 @@ export function SpeedTestCard() {
         )}
         {last ? (
           <div>
-            <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
               <Stat
                 label="Download"
                 value={
@@ -86,7 +103,15 @@ export function SpeedTestCard() {
               />
               <Stat label="Ping" value={`${Math.round(last.ping)} ms`} />
               <Stat label="Jitter" value={`${Math.round(last.jitter)} ms`} />
+              <BloatStat b={bloat} />
             </div>
+            {bloat && bloated(bloat) && (
+              <div class="mt-3">
+                <Banner tone="warn">
+                  Ping rises a lot while the line is busy, so calls and games lag during downloads. Smart Queues fixes most of this.
+                </Banner>
+              </div>
+            )}
             <p class="mt-2 text-xs text-muted">
               {relativeTime(last.at * 1000, Date.now())}
               {last.server && ` · ${last.server}`}
@@ -108,6 +133,7 @@ export function SpeedTestCard() {
                   <th>Download</th>
                   <th>Upload</th>
                   <th>Ping</th>
+                  <th>Bufferbloat</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,6 +143,7 @@ export function SpeedTestCard() {
                     <td class="tabular-nums">{mbps(r.download)}</td>
                     <td class="tabular-nums">{mbps(r.upload)}</td>
                     <td class="tabular-nums">{Math.round(r.ping)} ms</td>
+                    <td>{bufferbloat(r)?.grade ?? '–'}</td>
                   </tr>
                 ))}
               </tbody>
