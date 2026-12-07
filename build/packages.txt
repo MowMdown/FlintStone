@@ -40,6 +40,7 @@ luci-app-ddns
 wifischedule
 usteer
 librespeed-cli
+tcpdump      # Packet Capture page (netui.capture)
 owut
 etherwake
 mwan3        # dual WAN: failover/load balancing over a port, WiFi repeater or USB
