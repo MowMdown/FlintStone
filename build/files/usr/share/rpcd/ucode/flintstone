@@ -279,6 +279,20 @@ return {
 				return { result: true };
 			}
 		},
+		// The image uploaded by hand (/tmp/firmware.bin), in the background
+		// like install: rpcd's file exec kills sysupgrade after its timeout,
+		// while it is still saving settings.
+		flash: {
+			args: { fresh: false },
+			call: function(req) {
+				if (access('/tmp/flintstone-update/lock'))
+					return { error: 'An update is already running.' };
+				if (!access('/tmp/firmware.bin'))
+					return { error: 'The uploaded image is gone: upload it again.' };
+				system(`${UPDATE} flash${req.args.fresh ? ' fresh' : ''} </dev/null >/dev/null 2>&1 &`);
+				return { result: true };
+			}
+		},
 	},
 	'flintstone.netboot': {
 		status: {

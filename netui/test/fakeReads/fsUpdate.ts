@@ -43,5 +43,9 @@ export const handle: FakeReadHandler = (object, method, _args, router) => {
     s.starting = true;
     return { result: true };
   }
+  if (method === 'flash') {
+    s.status.state = 'installing';
+    return { result: true };
+  }
   return undefined;
 };

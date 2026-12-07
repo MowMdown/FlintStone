@@ -255,7 +255,7 @@ function FirmwareCard() {
       )}
       {uploading && (
         <Suspense fallback={null}>
-          <FirmwareUpload onClose={() => setUploading(false)} />
+          <FirmwareUpload flintstone={!!flintstone} onClose={() => setUploading(false)} />
         </Suspense>
       )}
     </Card>

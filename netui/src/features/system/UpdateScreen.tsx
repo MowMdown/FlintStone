@@ -42,12 +42,15 @@ export function UpdateScreen({
   size,
   build,
   timedOut,
+  manual,
 }: {
   step: UpdateStep;
   downloaded?: number;
   size?: number;
   build?: string;
   timedOut?: boolean;
+  /** An image uploaded by hand: its first step is the upload, done before this screen. */
+  manual?: boolean;
 }) {
   const [start] = useState(() => Date.now());
   const [now, setNow] = useState(start);
@@ -90,7 +93,9 @@ export function UpdateScreen({
                   {done ? '✓' : current && !timedOut ? <Spinner class="size-3.5" /> : i + 1}
                 </span>
                 <div class="min-w-0 flex-1">
-                  <div class={current ? 'font-medium' : done ? '' : 'text-muted'}>{s.label}</div>
+                  <div class={current ? 'font-medium' : done ? '' : 'text-muted'}>
+                    {manual && s.key === 'download' ? 'Upload' : s.label}
+                  </div>
                   {current && !timedOut && (
                     <div class="space-y-1.5 pt-1">
                       <p class="text-sm text-muted">{detail[s.key]}</p>

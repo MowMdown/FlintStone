@@ -41,6 +41,15 @@ function check<T extends { error?: string }>(r: T): T {
   return r;
 }
 
+/**
+ * Install the image uploaded by hand (/tmp/firmware.bin) the way install does,
+ * in the background: through rpcd's file exec, sysupgrade is killed after
+ * rpcd's timeout while it still saves settings.
+ */
+export async function flashUploaded(fresh = false): Promise<void> {
+  check(await call<{ error?: string }>('flintstone.update', 'flash', { fresh }));
+}
+
 export function useUpdate() {
   const qc = useQueryClient();
   // From the click until the router reports the install: it runs in the

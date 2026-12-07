@@ -11,6 +11,8 @@ import { applyReviewed } from '../../../test/applyFlow';
 import uciSystem from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.system.json';
 import { rebootDeps } from './reboot';
 import { seedNoRootPassword } from '../../../test/fakeReads/users';
+import { seedImages } from '../../../test/fakeReads/images';
+import { seedUpdate } from '../../../test/fakeReads/fsUpdate';
 import fwRecorded from '../../../test/fixtures/ubus/dl-wrx36/plain/system.validate_firmware_image.json';
 import unixtime from '../../../test/fixtures/ubus/bench-v2/gateway.luci.getUnixtime.json';
 
@@ -105,6 +107,24 @@ describe('firmware file', () => {
       { object: 'file', method: 'exec', args: { command: '/sbin/sysupgrade', params: ['/tmp/firmware.bin'] } },
     ]);
     expect(router.writes()).toHaveLength(0);
+  });
+
+  it('on FlintStone, flashes in the background and shows the update steps', async () => {
+    vi.spyOn(rebootDeps, 'sleep').mockResolvedValue(undefined);
+    vi.spyOn(rebootDeps, 'probe').mockResolvedValueOnce(false).mockResolvedValue(true);
+    vi.spyOn(rebootDeps, 'check').mockRejectedValue(new SessionExpiredError());
+    seedImages(router);
+    seedUpdate(router);
+    const dialog = await upload(fwRecorded.valid);
+    await within(dialog).findByText(/made for this model/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Install and Restart' }));
+    const steps = await screen.findByRole('list', { name: 'Update steps' });
+    expect(within(steps).getByText('Upload')).toBeTruthy();
+    expect(await screen.findByText('The firmware was installed and the router restarted. Sign in again to continue.')).toBeTruthy();
+    expect(router.calls.filter((c) => c.object === 'flintstone.update' && c.method === 'flash')).toEqual([
+      { object: 'flintstone.update', method: 'flash', args: { fresh: false } },
+    ]);
+    expect(router.calls.filter((c) => c.object === 'file' && c.method === 'exec')).toHaveLength(0);
   });
 
   it('installs fresh when Keep settings is unticked, and says where the router comes back', async () => {

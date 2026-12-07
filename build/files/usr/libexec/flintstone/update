@@ -10,6 +10,11 @@
 #   update install fresh   the same, erasing everything instead (sysupgrade
 #                    -n): settings, add-ons and rollback; the router comes
 #                    back as a new install at its build's LAN address
+#   update flash     install the image uploaded by hand (/tmp/firmware.bin,
+#                    already checked by netui) with sysupgrade, keeping
+#                    settings. Run detached: rpcd's exec would kill sysupgrade
+#                    while it saves settings (its timeout is 30 s)
+#   update flash fresh   the same, erasing everything (sysupgrade -n)
 #   update status    JSON: this build (and its fresh-install address), the last
 #                    check, what install is doing (downloading, verifying,
 #                    installing) and bytes downloaded
@@ -18,6 +23,7 @@ BUILD=${FLINTSTONE_BUILD:-/etc/flintstone_build}
 T=${FLINTSTONE_TMP:-/tmp}/flintstone-update
 API=${FLINTSTONE_API:-https://api.github.com}
 SYSUPGRADE=${FLINTSTONE_SYSUPGRADE:-sysupgrade}
+IMAGE=${FLINTSTONE_IMAGE:-/tmp/firmware.bin}
 
 field() { sed -n "s/^$1=//p" "$BUILD" 2>/dev/null | head -n1; }
 TAG=$(field TAG)
@@ -100,6 +106,16 @@ install() {
 	if [ "$1" = fresh ]; then "$SYSUPGRADE" -n "$T/image"; else "$SYSUPGRADE" "$T/image"; fi
 }
 
+flash() {
+	mkdir -p "$T"
+	mkdir "$T/lock" 2>/dev/null || exit 0
+	trap 'rmdir "$T/lock" 2>/dev/null' EXIT
+	[ -f "$IMAGE" ] || fail "no uploaded image: upload it again"
+	state installing
+	logger -t flintstone-update "installing the uploaded image" 2>/dev/null
+	if [ "$1" = fresh ]; then "$SYSUPGRADE" -n "$IMAGE"; else "$SYSUPGRADE" "$IMAGE"; fi || fail "sysupgrade did not start: not installed"
+}
+
 status() {
 	s=$(cat "$T/state" 2>/dev/null)
 	err=null
@@ -116,6 +132,7 @@ status() {
 case "$1" in
 check) check ;;
 install) install "$2" ;;
+flash) flash "$2" ;;
 status) status ;;
-*) echo "usage: update check|install [fresh]|status" >&2; exit 2 ;;
+*) echo "usage: update check|install [fresh]|flash [fresh]|status" >&2; exit 2 ;;
 esac

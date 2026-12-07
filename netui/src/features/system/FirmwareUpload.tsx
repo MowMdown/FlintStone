@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { flashImage, uploadImage, type ImageCheck } from '../../api/firmware';
+import { flashUploaded } from '../../api/fsUpdate';
 import { expireSession } from '../../api/ubus';
 import { formatBytes } from '../../lib/format';
 import { Modal } from '../../components/overlay';
@@ -8,6 +9,7 @@ import { Banner, Button, Detail, Spinner } from '../../components/ui';
 import { BusyOverlay, PHASE_TEXT } from './BusyOverlay';
 import { FreshInstallScreen, KeepSettings } from './KeepSettings';
 import { rebootDeps, waitForRestart, type RebootPhase } from './reboot';
+import { UpdateScreen, updateStep } from './UpdateScreen';
 
 /** Flashing writes the image before the restart: allow far longer than a plain restart. */
 const FLASH_WAIT_MS = 15 * 60_000;
@@ -18,8 +20,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * Install a firmware image file by hand, for when the online update cannot
  * help (no internet, a model the build service does not cover, a specific
  * version). Settings are kept unless the user unticks Keep settings.
+ * flintstone: install through flintstone.update.flash and show the update steps.
  */
-export function FirmwareUpload({ onClose }: { onClose: () => void }) {
+export function FirmwareUpload({ onClose, flintstone }: { onClose: () => void; flintstone?: boolean }) {
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -50,14 +53,15 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
     setError(null);
     setPhase('flashing');
     onlineManager.setOnline(false);
+    const flash = flintstone ? flashUploaded : flashImage;
     try {
       if (!keep) {
         // The router comes back at another address: nothing to wait for here.
-        await flashImage(true);
+        await flash(true);
         setPhase(null);
         return setFresh(true);
       }
-      await flashImage();
+      await flash();
       const r = await waitForRestart(rebootDeps, (p) => setPhase(p === 'stopping' ? 'flashing' : p), FLASH_WAIT_MS);
       if (r === 'timeout') return setPhase('timeout');
       setPhase(null);
@@ -72,6 +76,16 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
   };
 
   if (fresh) return <FreshInstallScreen />;
+  if (phase && flintstone) {
+    return (
+      <UpdateScreen
+        manual
+        step={updateStep('installing', phase === 'flashing' || phase === 'timeout' ? null : phase)}
+        build={file?.name}
+        timedOut={phase === 'timeout'}
+      />
+    );
+  }
   if (phase) {
     return (
       <BusyOverlay label="Installing firmware" title="Installing firmware…" timedOut={phase === 'timeout'}>

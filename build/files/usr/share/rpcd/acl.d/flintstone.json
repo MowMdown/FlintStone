@@ -41,7 +41,8 @@
 				],
 				"flintstone.update": [
 					"check",
-					"install"
+					"install",
+					"flash"
 				],
 				"flintstone.adguard": [
 					"setup",
