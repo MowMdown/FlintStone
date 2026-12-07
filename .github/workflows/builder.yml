@@ -21,6 +21,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The netui packages, reused while nothing in netui/ changed (hashed
+      # before npm and the build add files there): no SDK at all then.
+      - id: apk
+        uses: actions/cache@v4
+        with:
+          path: docker/pkgs
+          key: netui-apk-25.12-${{ hashFiles('netui/**') }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,7 +42,19 @@ jobs:
           npm test
           npm run build
 
+      # The SDK archive, kept between runs (build-package.sh checks it and
+      # downloads a new one when the SDK changes).
+      - if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sdk
+          key: netui-sdk-x86-64-openwrt-25.12-${{ github.run_id }}
+          restore-keys: netui-sdk-x86-64-openwrt-25.12-
+
       - name: Build netui packages (.apk, OpenWrt 25.12 SDK)
+        if: steps.apk.outputs.cache-hit != 'true'
+        env:
+          SDK_CACHE: ${{ runner.temp }}/sdk
         run: |
           version="$(node -p 'require("./netui/package.json").version')"
           netui/scripts/build-package.sh x86-64-openwrt-25.12 "$version"

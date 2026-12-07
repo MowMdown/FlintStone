@@ -25,6 +25,16 @@ mkdir -p "$out"
 # The SDK runs as its own user (uid 1000); let it write here whatever our uid is.
 chmod a+rwx "$out"
 
+# SDK_CACHE: a folder that keeps the SDK archive between runs (CI caches it),
+# instead of setup.sh downloading it every time. Still checked against the
+# GPG-signed sha256sums; downloaded again when the SDK changes.
+cache=()
+if [ -n "${SDK_CACHE:-}" ]; then
+  mkdir -p "$SDK_CACHE"
+  chmod a+rwx "$SDK_CACHE"
+  cache=(-v "$SDK_CACHE:/cache")
+fi
+
 # The images default to mirror-03, which is slow from GitHub's runners (~10 min
 # vs seconds). setup.sh still checks the GPG-signed sha256sums whatever the host.
 docker run --rm \
@@ -32,9 +42,33 @@ docker run --rm \
   -v "$out:/out" \
   -e NETUI_VERSION="$version" \
   -e UPSTREAM_URL="${UPSTREAM_URL:-https://downloads.openwrt.org}" \
+  "${cache[@]}" \
   "ghcr.io/openwrt/sdk:$sdk" \
   bash -euo pipefail -c '
-    ./setup.sh 2>&1 | grep -E "^(https?:|sdk-|gpg: (Good|BAD))|OK$|FAILED" || true
+    if [ -d /cache ]; then
+      # setup.sh, with the archive kept in /cache.
+      base="$UPSTREAM_URL/${VERSION_PATH:-snapshots}/targets/$TARGET"
+      wget -q "$base/sha256sums" -O sha256sums
+      wget -q "$base/sha256sums.asc" -O sha256sums.asc
+      gpg -q --import /builder/keys/*.asc 2>/dev/null
+      gpg -q --verify sha256sums.asc sha256sums
+      f="$(grep "$DOWNLOAD_FILE" sha256sums | cut -d "*" -f 2)"
+      [ -n "$f" ] || { echo "no SDK in $base" >&2; exit 1; }
+      want="$(grep -F "*$f" sha256sums | cut -d " " -f 1)"
+      if [ "$(sha256sum "/cache/$f" 2>/dev/null | cut -d " " -f 1)" != "$want" ]; then
+        echo "Downloading $f"
+        rm -f /cache/*
+        wget -q "$base/$f" -O "/cache/$f.part"
+        [ "$(sha256sum "/cache/$f.part" | cut -d " " -f 1)" = "$want" ] || { echo "checksum mismatch for $f" >&2; exit 1; }
+        mv "/cache/$f.part" "/cache/$f"
+      else
+        echo "Using the cached $f"
+      fi
+      tar xf "/cache/$f" --strip=1 --no-same-owner -C .
+      rm -f sha256sums sha256sums.asc
+    else
+      ./setup.sh 2>&1 | grep -E "^(https?:|sdk-|gpg: (Good|BAD))|OK$|FAILED" || true
+    fi
     [ -f rules.mk ] || { echo "SDK setup failed" >&2; exit 1; }
     ln -s /src/openwrt package/netui
     make defconfig >/dev/null
