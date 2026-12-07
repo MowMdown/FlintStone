@@ -6,7 +6,7 @@ import { sectionsOfType } from '../api/uci';
 import mwan3Recorded from '../../test/fixtures/ubus/bench-v2/gateway.uci.get.mwan3.json';
 import type { Client } from './clients';
 import { removeMultiWanOps } from './multiwan';
-import { assignedDevices, readWanChoice, ruleName, v6RuleName, validateWanChoice, wanChoiceOps, wanRuleStale } from './wanChoice';
+import { assignedDevices, readWanChoice, ruleName, TAILNET_RULES, v6RuleName, validateWanChoice, wanChoiceOps, wanRuleStale } from './wanChoice';
 
 const mwan3 = () => structuredClone((mwan3Recorded as UciGet).values);
 const dhcp = () => wrxFixtures('plain').uci.dhcp();
@@ -44,6 +44,17 @@ describe('per-device WAN (multi-WAN)', () => {
       [tv.mac, 'wan2_only'],
       [pc.mac, 'wan1_only'],
     ]);
+  });
+
+  it('keeps Tailscale\'s tailnet rules ahead of the device rules', () => {
+    const m = mwan3();
+    const rule = (name: string, i: number, dest_ip: string) =>
+      ({ '.anonymous': false, '.index': i, '.name': name, '.type': 'rule', dest_ip, proto: 'all', use_policy: 'default' });
+    m[TAILNET_RULES.v4] = rule(TAILNET_RULES.v4, -2, '100.64.0.0/10');
+    m[TAILNET_RULES.v6] = rule(TAILNET_RULES.v6, -1, 'fd7a:115c:a1e0::/48');
+    const start = { mwan3: m, dhcp: dhcp() };
+    const next = apply(start, wanChoiceOps('wan2', tv, start.mwan3, start.dhcp));
+    expect(ruleOrder(next.mwan3)).toEqual([TAILNET_RULES.v4, TAILNET_RULES.v6, ruleName(tv.mac), 'https', 'default_rule_v4', 'default_rule_v6']);
   });
 
   it('changes a device’s choice in place, and back to automatic removes its rule only', () => {

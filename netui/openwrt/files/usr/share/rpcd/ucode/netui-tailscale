@@ -68,7 +68,7 @@ if [ -n "$id" ]; then
 	${CLI} switch "$id" >/dev/null 2>&1
 	exec ${CLI} up
 fi
-exec ${CLI} login --accept-dns=false
+exec ${CLI} login --accept-dns=false --netfilter-mode=off
 `;
 
 function alive(file) {

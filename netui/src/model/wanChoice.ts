@@ -37,6 +37,12 @@ export const ruleName = (mac: string) => PREFIX + hex(mac);
 /** A device's rule, under either name. */
 export const isDeviceRule = (name: string) => /^fsd[0-9a-f]{12}$/.test(name) || name.startsWith(OLD_PREFIX);
 const macOfRule = (name: string) => name.slice(name.startsWith(OLD_PREFIX) ? OLD_PREFIX.length : PREFIX.length);
+/**
+ * Tailscale's bypass rules: traffic to tailnet addresses uses the normal
+ * routing (Tailscale's own table), not a WAN. First of all rules.
+ */
+export const TAILNET_RULES = { v4: 'fs_tailnet4', v6: 'fs_tailnet6' };
+const isTailnetRule = (name: string) => name === TAILNET_RULES.v4 || name === TAILNET_RULES.v6;
 const V6_PREFIX = 'fs_dev6_';
 /** The firewall rule that keeps a device sent to WAN2 off IPv6 to the internet. */
 export const v6RuleName = (mac: string) => V6_PREFIX + hex(mac);
@@ -113,15 +119,18 @@ function ruleValues(choice: Exclude<WanChoice, 'auto'>, ip: string) {
   return { src_ip: ip, family: 'ipv4', proto: 'all', use_policy: WAN_CHOICES[choice].policy! };
 }
 
-/** Delete-and-add ops that put every rule not ours behind ours, keeping their order and values. */
-function keepOursFirst(mwan3: UciConfig, adding: boolean): UciOp[] {
+/**
+ * Delete-and-add ops that put every rule not `ours` behind ours, keeping their
+ * order and values. `adding`: a rule of ours was just added at the end.
+ */
+export function keepRulesFirst(mwan3: UciConfig, ours: (name: string) => boolean, adding: boolean): UciOp[] {
   const rules = sectionsOfType(mwan3, 'rule');
-  const lastOurs = rules.reduce((n, r, i) => (isDeviceRule(r['.name']) ? i : n), -1);
-  const firstOther = rules.findIndex((r) => !isDeviceRule(r['.name']));
+  const lastOurs = rules.reduce((n, r, i) => (ours(r['.name']) ? i : n), -1);
+  const firstOther = rules.findIndex((r) => !ours(r['.name']));
   if (firstOther < 0 || (!adding && firstOther > lastOurs)) return [];
   const ops: UciOp[] = [];
   for (const r of rules.slice(firstOther)) {
-    if (isDeviceRule(r['.name'])) continue;
+    if (ours(r['.name'])) continue;
     const values = Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('.'))) as Record<string, string | string[]>;
     ops.push({ op: 'delete', config: 'mwan3', section: r['.name'] });
     ops.push({ op: 'add', config: 'mwan3', type: 'rule', name: r['.name'], values });
@@ -151,7 +160,8 @@ export function wanChoiceOps(choice: WanChoice, c: Client, mwan3: UciConfig, dhc
 
   if (rule) ops.push(...diffSection('mwan3', name, rule, ruleValues(choice, ip)));
   else ops.push({ op: 'add', config: 'mwan3', type: 'rule', name, values: ruleValues(choice, ip) });
-  ops.push(...keepOursFirst(mwan3, !rule));
+  // Tailscale's bypass rules count as ours, so they stay in front.
+  ops.push(...keepRulesFirst(mwan3, (n) => isDeviceRule(n) || isTailnetRule(n), !rule));
   ops.push(...v6Ops(choice, c.mac, fw));
   return ops;
 }

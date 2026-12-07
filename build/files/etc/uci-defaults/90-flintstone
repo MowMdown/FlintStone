@@ -10,4 +10,21 @@ UCI
 # the LAN's IPv6 address and route (and tailscaled logs every change). Take
 # them at most once a minute. Prefix changes come by DHCPv6, not held back.
 uci -q get network.wan6 >/dev/null && uci set network.wan6.ra_holdoff='60' && uci commit network
+# Tailscale's own firewall is off (init.d/tailscale), so fw4 masquerades tailnet
+# traffic into the LAN instead (netui adds this when sharing is turned on; this
+# covers routers where sharing was already on).
+if uci -q get firewall.netui_tailscale_lan >/dev/null && ! uci -q get firewall.netui_tailscale_snat >/dev/null; then
+	lan=$(uci -q get firewall.netui_tailscale_lan.dest); lan=${lan:-lan}
+	uci set firewall.netui_tailscale_snat=nat
+	uci set firewall.netui_tailscale_snat.src="$lan"
+	uci set firewall.netui_tailscale_snat.family='ipv4'
+	uci set firewall.netui_tailscale_snat.src_ip='100.64.0.0/10'
+	uci set firewall.netui_tailscale_snat.target='MASQUERADE'
+	uci set firewall.netui_tailscale_snat6=nat
+	uci set firewall.netui_tailscale_snat6.src="$lan"
+	uci set firewall.netui_tailscale_snat6.family='ipv6'
+	uci set firewall.netui_tailscale_snat6.src_ip='fd7a:115c:a1e0::/48'
+	uci set firewall.netui_tailscale_snat6.target='MASQUERADE'
+	uci commit firewall
+fi
 exit 0

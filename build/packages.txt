@@ -15,8 +15,6 @@ luci-proto-wireguard
 wireguard-tools
 kmod-wireguard
 kmod-tun     # Tailscale (installed in /opt/tailscale, not as a package)
-kmod-ipt-nat     # Tailscale (iptables mode): MASQUERADE for its exit node and subnet routes
-kmod-ipt-nat6
 -dnsmasq     # VPN chosen sites: dnsmasq-full adds the sites' addresses to an nftables set
 dnsmasq-full
 

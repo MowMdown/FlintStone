@@ -1,8 +1,9 @@
 #!/bin/sh
-# netui named each device's mwan3 rule fs_dev_<mac> (19 characters), and
+# 1. netui named each device's mwan3 rule fs_dev_<mac> (19 characters), and
 # mwan3 skips rules named over 15, so those devices were never pinned to
 # their WAN. Rename them fsd<mac> in place, keeping their order. Runs after
 # every install and upgrade; nothing to do without such rules.
+# 2. Tailscale's rules first (below).
 [ -f /etc/config/mwan3 ] || exit 0
 for s in $(uci -q show mwan3 | sed -n 's/^mwan3\.\(fs_dev_[0-9a-f]\{12\}\)=rule$/\1/p'); do
 	new="fsd${s#fs_dev_}"
@@ -12,5 +13,21 @@ for s in $(uci -q show mwan3 | sed -n 's/^mwan3\.\(fs_dev_[0-9a-f]\{12\}\)=rule$
 		uci rename "mwan3.$s=$new"
 	fi
 done
+# Tailnet addresses (Tailscale) use the normal routing, which holds
+# Tailscale's own table, ahead of every other rule: otherwise the default and
+# per-device rules send traffic to tailnet devices out a WAN. netui keeps them
+# first (wanChoice.ts). Their names are in TAILNET_RULES there.
+tailnet() {
+	uci -q get "mwan3.$1" >/dev/null || {
+		uci set "mwan3.$1=rule"
+		uci set "mwan3.$1.family=$2"
+		uci set "mwan3.$1.dest_ip=$3"
+		uci set "mwan3.$1.proto=all"
+		uci set "mwan3.$1.use_policy=default"
+	}
+	uci reorder "mwan3.$1=$4"
+}
+tailnet fs_tailnet4 ipv4 100.64.0.0/10 0
+tailnet fs_tailnet6 ipv6 fd7a:115c:a1e0::/48 1
 uci commit mwan3
 exit 0
