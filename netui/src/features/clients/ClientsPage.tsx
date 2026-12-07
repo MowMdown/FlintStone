@@ -3,8 +3,8 @@ import { useMemo, useState } from 'preact/hooks';
 import { Link, useLocation, useParams } from 'wouter-preact';
 import { reconnectClient, stationRate, useInterfaces, useSystemBoard, useUci, wakeClient } from '../../api/queries';
 import { useUsage } from '../../api/usage';
-import { AddonMissingError } from '../../api/packages';
-import { AddonMissing } from '../../components/InstallAddon';
+import { AddonMissingError, useAddonRemoved } from '../../api/packages';
+import { AddonMissing, FLINTSTONE_HIDE_MISSING } from '../../components/InstallAddon';
 import { normalizeUsage } from '../../model/usage';
 import { limitSummary } from '../../model/speedLimit';
 import { SpeedLimit } from './SpeedLimit';
@@ -307,6 +307,8 @@ function usePeriodUsage(mac: string): string | undefined {
 function Overview({ c }: { c: Client }) {
   const w = c.wireless;
   const period = usePeriodUsage(c.mac);
+  // FlintStone: no Wake action without its add-on (installed from Add-ons).
+  const noWol = useAddonRemoved('wol') && FLINTSTONE_HIDE_MISSING;
   const e = experienceOf(c);
   const vendor = vendorLabel(c.mac);
   return (
@@ -385,7 +387,7 @@ function Overview({ c }: { c: Client }) {
       <div class="mt-4">
         <TrafficChart c={c} />
       </div>
-      <FormSection title="Actions">{w ? <Reconnect c={c} /> : <Wake c={c} />}</FormSection>
+      {(w || !noWol) && <FormSection title="Actions">{w ? <Reconnect c={c} /> : <Wake c={c} />}</FormSection>}
       {c.randomMac && (
         <p class="mt-3 text-xs text-muted">
           This device uses a private (randomized) MAC address. Settings tied to it stop applying if the device rotates its

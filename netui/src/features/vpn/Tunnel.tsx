@@ -6,7 +6,7 @@ import { useApply } from '../../api/useApply';
 import type { Subnet } from '../../model/network';
 import { normalizeTunnel, parseTunnelToken, removeTunnelOps, tunnelOps, type TunnelState } from '../../model/tunnel';
 import { IconExternal } from '../../components/icons';
-import { AddonMissing } from '../../components/InstallAddon';
+import { AddonMissing, FLINTSTONE_HIDE_MISSING } from '../../components/InstallAddon';
 import { Banner, Button, Card, Dot, Field, Pill, Spinner, Stat } from '../../components/ui';
 import { ConfirmModal } from './ServerForms';
 
@@ -151,6 +151,8 @@ export function TunnelCard({ subnets }: { subnets: Subnet[] }) {
   const state: TunnelState = t.state === 'failed' && starting && !t.detail ? 'connecting' : t.state;
   const tone = TONE[state as keyof typeof TONE] ?? 'neutral';
   const configured = state !== 'not-installed' && state !== 'not-set-up';
+  // FlintStone: no card without cloudflared (installed from Add-ons).
+  if (state === 'not-installed' && FLINTSTONE_HIDE_MISSING) return null;
 
   return (
     <Card

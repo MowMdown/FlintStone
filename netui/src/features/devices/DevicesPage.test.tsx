@@ -13,6 +13,7 @@ import type { UciGet } from '../../api/types';
 const usteerFixture: UciGet = usteerJson;
 import { runServiceHooks } from '../../api/services';
 import type { AssocStation } from '../../api/types';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -380,6 +381,7 @@ describe('wireless mesh', () => {
 
   it('turns meshing on from the WiFi page: 802.11s on 5 GHz and spanning tree, in one review', async () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless() });
+    seedPackages(router, '', { mesh: true });
     renderApp('#/settings/wifi');
     const card = (await screen.findByText('Wireless mesh')).closest('section, div.rounded-lg') as HTMLElement;
     fireEvent.click(within(card).getByRole('switch', { name: 'Wireless meshing' }));
@@ -389,15 +391,13 @@ describe('wireless mesh', () => {
     expect(bridge).toMatchObject({ stp: '1', forward_delay: '4' });
   });
 
-  it('offers the full WiFi package when the router has the basic one', async () => {
+  it('FlintStone: shows no mesh card when the router has the basic WiFi package', async () => {
     resetRouter({ wireless: wrxFixtures('plain').uci.wireless() });
     seedPackages(router, '', { mesh: false });
     renderApp('#/settings/wifi');
-    const card = (await screen.findByText('Wireless mesh')).closest('section, div.rounded-lg') as HTMLElement;
-    expect((await within(card).findByText(/Mesh needs the full WiFi package/)).textContent).toMatch(/basic one/);
-    fireEvent.click(within(card).getByRole('button', { name: 'Install' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Install Full WiFi package (mesh)?' });
-    expect(dialog.textContent).toMatch(/WiFi restarts once/);
+    await screen.findByRole('heading', { name: 'WiFi', level: 1 });
+    await settle();
+    expect(screen.queryByText('Wireless mesh')).toBeNull();
   });
 });
 

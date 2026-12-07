@@ -6,6 +6,7 @@ import { renderApp } from '../../../test/renderApp';
 import type { SpeedTestStatus } from '../../api/types';
 import done from '../../../test/fixtures/ubus/bench-v2/netui.speedtest.status.done.json';
 import running from '../../../test/fixtures/ubus/bench-v2/netui.speedtest.status.running.json';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -63,12 +64,12 @@ describe('speed test', () => {
     expect(within(within(c).getByRole('table', { name: 'Earlier speed tests' })).getByText('–')).toBeTruthy();
   });
 
-  it('says what to install when no speed test tool is there', async () => {
+  it('FlintStone: shows no card when no speed test tool is there (installed from Add-ons)', async () => {
     seedSpeedTest(router, { available: false, tool: null, running: false, started: null, error: null, history: [] });
-    const c = await card();
-    expect(c.textContent).toMatch(/Test the internet speed from the router/);
-    expect(within(c).getByRole('heading').textContent).toMatch(/Not installed/);
-    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+    renderApp('#/settings/internet');
+    await screen.findByRole('heading', { name: /^Primary \(WAN1\)/ });
+    await settle();
+    expect(screen.queryByText(/Test the internet speed from the router/)).toBeNull();
   });
 
   it('shows why the last run failed', async () => {

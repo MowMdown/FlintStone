@@ -5,6 +5,7 @@ import { fastDeps, renderApp } from '../../../test/renderApp';
 import { seedPackages } from '../../../test/fakeReads/packages';
 import type { UciGet } from '../../api/types';
 import wrxUhttpd from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.uhttpd.json';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -39,9 +40,11 @@ describe('secure access', () => {
     expect(await within(card.parentElement!).findByRole('button', { name: 'Open over HTTPS' })).toBeTruthy();
   });
 
-  it('offers the add-on where HTTPS is missing', async () => {
+  it('FlintStone: shows no card where HTTPS is missing (installed from Add-ons)', async () => {
     seedPackages(router, '', { https: false });
     renderApp('#/settings/system');
-    expect(await screen.findByText(/Lets you open netui and LuCI over an encrypted connection, so nobody/)).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Firmware' });
+    await settle();
+    expect(screen.queryByText(/Lets you open netui and LuCI over an encrypted connection, so nobody/)).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import { applyReviewed } from '../../test/applyFlow';
 import { wireless } from '../../test/wireless';
 import type { UciGet } from '../api/types';
 import scheduleGet from '../../test/fixtures/ubus/dl-wrx36/plain/uci.get.wifi_schedule.json';
+import { settle } from '../../test/settle';
 
 const schedule: UciGet = scheduleGet;
 
@@ -65,7 +66,7 @@ describe('Add-ons on the System page', () => {
     expect(await within(dialog).findByText('Tailscale is removed.', {}, { timeout: 8000 })).toBeTruthy();
   }, 15_000);
 
-  it('turns a removed add-on card back to "Not installed", though its settings stay', async () => {
+  it('FlintStone: a removed add-on\'s card goes away, though its settings stay', async () => {
     resetRouter({ wireless: wireless(), wifi_schedule: structuredClone(schedule.values) });
     seedPackages(router, '', { schedule: true });
     const list = await systemList();
@@ -77,9 +78,10 @@ describe('Add-ons on the System page', () => {
     // The package's edited config is still on the router.
     expect(router.configs.wifi_schedule).toBeDefined();
     window.location.hash = '#/settings/wifi';
-    const card = (await screen.findByRole('heading', { name: /^WiFi Schedule\s*Not installed/ })).closest('section') as HTMLElement;
-    expect(within(card).getByRole('button', { name: 'Install' })).toBeTruthy();
-    expect(within(card).queryByText('Businesshours')).toBeNull();
+    await screen.findByText('Home');
+    await settle();
+    expect(screen.queryByRole('heading', { name: /^WiFi Schedule/ })).toBeNull();
+    expect(screen.queryByText('Businesshours')).toBeNull();
   }, 15_000);
 
   it('does not list Tailscale on FlintStone, which has it built in', async () => {

@@ -15,6 +15,7 @@ import tlInfoUp from '../../../test/fixtures/ubus/tl-wr1043nd-v2/iwinfo.info.phy
 import tlHostapd from '../../../test/fixtures/ubus/tl-wr1043nd-v2/hostapd.phy0-ap0.get_status.json';
 import { seedPackages } from '../../../test/fakeReads/packages';
 import { RpcError } from '../../api/ubus';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 // Expose the QR payload; the real component draws it as an SVG path.
@@ -357,22 +358,23 @@ describe('WiFi', () => {
     );
   });
 
-  it('offers WiFi schedules and client steering to install when their packages are missing', async () => {
+  it('FlintStone: shows no WiFi schedule or client steering card when their packages are missing', async () => {
     renderApp('#/settings/wifi');
     await screen.findByText('Home');
+    await settle();
     for (const title of ['WiFi Schedule', 'Client steering']) {
-      const c = (await screen.findByRole('heading', { name: new RegExp(`^${title}\\s*Not installed`) })).closest('section') as HTMLElement;
-      expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: new RegExp(`^${title}`) })).toBeNull();
     }
   });
 
-  it('offers the WiFi schedule to install once removed, though its edited config stays behind', async () => {
+  it('FlintStone: shows no WiFi schedule card once removed, though its edited config stays behind', async () => {
     resetRouter({ wireless: wireless(), wifi_schedule: structuredClone(scheduleGet.values) });
     seedPackages(router, '', { schedule: false });
     renderApp('#/settings/wifi');
-    const c = (await screen.findByRole('heading', { name: /^WiFi Schedule\s*Not installed/ })).closest('section') as HTMLElement;
-    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
-    expect(within(c).queryByText('Businesshours')).toBeNull();
+    await screen.findByText('Home');
+    await settle();
+    expect(screen.queryByRole('heading', { name: /^WiFi Schedule/ })).toBeNull();
+    expect(screen.queryByText('Businesshours')).toBeNull();
   });
 });
 

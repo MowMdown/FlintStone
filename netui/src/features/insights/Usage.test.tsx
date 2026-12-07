@@ -5,6 +5,7 @@ import { renderApp } from '../../../test/renderApp';
 import { applyReviewed } from '../../../test/applyFlow';
 import { pick } from '../../../test/dom';
 import type { UciConfig } from '../../api/types';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -69,10 +70,11 @@ describe('usage history', () => {
 });
 
 describe('without nlbwmon', () => {
-  it('offers the add-on', async () => {
+  it('FlintStone: shows no card for it (installed from Add-ons)', async () => {
     resetRouter();
     await usageTab();
-    expect(await screen.findByText(/per-application usage by month/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy();
+    await settle();
+    expect(screen.queryByText(/per-application usage by month/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { firstError, useUci, useWgInstances } from '../../api/queries';
 import type { UciConfig } from '../../api/types';
 import { sectionsOfType } from '../../api/uci';
-import { InstallAddon, NotInstalled } from '../../components/InstallAddon';
+import { FLINTSTONE_HIDE_MISSING, InstallAddon, NotInstalled } from '../../components/InstallAddon';
 import { RPC_OBJECT_NOT_FOUND, RpcError, UbusError, UbusStatus } from '../../api/ubus';
 import { useApply } from '../../api/useApply';
 import { useNetworks, useWanExposure } from '../../model/hooks';
@@ -346,7 +346,7 @@ export function VpnPage() {
         </div>
       ) : (
         <div class="space-y-4">
-          {model.servers.length === 0 && <EmptyState onCreate={openCreate} disabled={!fw || apply.busy} noWireguard={noWireguard} />}
+          {model.servers.length === 0 && !(noWireguard && FLINTSTONE_HIDE_MISSING) && <EmptyState onCreate={openCreate} disabled={!fw || apply.busy} noWireguard={noWireguard} />}
           {model.servers.map((s) => (
             <div key={s.iface} class="space-y-4">
               <ServerCard server={s} onEdit={() => setPanel({ kind: 'edit', iface: s.iface })} />

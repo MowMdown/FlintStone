@@ -6,6 +6,7 @@ import { applyReviewed } from '../../../test/applyFlow';
 import { pick } from '../../../test/dom';
 import type { UciGet } from '../../api/types';
 import mwan3Recorded from '../../../test/fixtures/ubus/bench-v2/gateway.uci.get.mwan3.json';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -157,11 +158,11 @@ describe('multi-WAN', () => {
 });
 
 describe('without mwan3', () => {
-  it('offers the add-on', async () => {
+  it('FlintStone: shows no card for it (installed from Add-ons)', async () => {
     resetRouter({}, 'plain');
-    const c = await card();
-    expect(c.textContent).toMatch(/second internet connection/);
-    expect(within(c).getByRole('heading').textContent).toMatch(/Not installed/);
-    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+    renderApp('#/settings/internet');
+    await screen.findByRole('heading', { name: /^Primary \(WAN1\)/ });
+    await settle();
+    expect(screen.queryByText(/second internet connection/)).toBeNull();
   });
 });

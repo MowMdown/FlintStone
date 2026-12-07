@@ -11,6 +11,7 @@ import tsRec from '../../../test/fixtures/ubus/dl-wrx36/plain/tailscale.status.j
 import tunnelRec from '../../../test/fixtures/ubus/dl-wrx36/plain/netui.services.tunnel.json';
 import cloudflaredRec from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.cloudflared.json';
 import type { UciConfig } from '../../api/types';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -398,29 +399,27 @@ describe('Cloudflare Tunnel', () => {
     expect(r.configs.firewall!.netui_tailscale_lan).toBeDefined();
   });
 
-  it('offers the add-on when it is not installed', async () => {
+  it('FlintStone: shows no card when it is not installed (installed from Add-ons)', async () => {
     resetRouter();
     router.overrides.push((c) => (c.object === 'netui.services' && c.method === 'tunnel' ? { installed: false } : undefined));
     renderApp('#/settings/vpn');
-    const c = await card();
-    expect(await within(c).findByText(/Needs about 25 MB of storage/)).toBeTruthy();
-    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+    await screen.findByRole('heading', { name: /^Tailscale/ });
+    await settle();
+    expect(screen.queryByRole('heading', { name: /^Cloudflare Tunnel/ })).toBeNull();
   });
 });
 
 describe('without WireGuard', () => {
-  it('offers only Install for the VPN server and the VPN service', async () => {
+  it('FlintStone: shows neither the VPN server nor the VPN service without WireGuard', async () => {
     resetRouter();
     // uhttpd's answer when the luci.wireguard object does not exist.
     router.overrides.push((c) => (c.object === 'luci.wireguard' ? new RpcError(RPC_OBJECT_NOT_FOUND, 'Object not found') : undefined));
     renderApp('#/settings/vpn');
-    const server = (await screen.findByRole('heading', { name: /^WireGuard VPN Server\s*Not installed/ })).closest('div') as HTMLElement;
-    expect(within(server).getByRole('button', { name: 'Install' })).toBeTruthy();
-    expect(within(server).queryByRole('button', { name: /Create VPN Server/ })).toBeNull();
-
-    const service = (await screen.findByRole('heading', { name: /^VPN service\s*Not installed/ })).nextElementSibling as HTMLElement;
-    expect(within(service).getByRole('button', { name: 'Install' })).toBeTruthy();
-    expect(within(service).queryByRole('button', { name: 'Set Up' })).toBeNull();
+    await screen.findByRole('heading', { name: /^Tailscale/ });
+    await settle();
+    expect(screen.queryByRole('heading', { name: /^WireGuard VPN Server/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^VPN service/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
   });
 });
 

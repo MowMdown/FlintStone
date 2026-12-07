@@ -5,7 +5,7 @@ import { useApply } from '../../api/useApply';
 import type { ManagedDevice } from '../../api/types';
 import { meshOps, readMesh, uplinkLabel, uplinkOf } from '../../model/mesh';
 import { Banner, Card, Dot, ToggleRow } from '../../components/ui';
-import { AddonMissing, NotInstalled, TitleWithPill } from '../../components/InstallAddon';
+import { AddonMissing, FLINTSTONE_HIDE_MISSING, NotInstalled, TitleWithPill } from '../../components/InstallAddon';
 import { usePackages } from '../../api/packages';
 
 /** Spanning tree can take most of a minute to settle after the bridge changes. */
@@ -53,6 +53,8 @@ export function MeshCard() {
 
   if (!mesh || !wireless.data || !network.data) return null;
   if (!mesh.radio) return null;
+  // FlintStone: no mesh card without the full WiFi package (from Add-ons).
+  if (basicWifi && FLINTSTONE_HIDE_MISSING) return null;
 
   const toggle = (on: boolean) =>
     void apply.start(meshOps(on, wireless.data!, network.data!, liveChannel), {

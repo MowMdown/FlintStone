@@ -6,6 +6,7 @@ import { applyReviewed, review } from '../../../test/applyFlow';
 import { wireless } from '../../../test/wireless';
 import type { AssocStation } from '../../api/types';
 import { UbusError, UbusStatus } from '../../api/ubus';
+import { seedPackages } from '../../../test/fakeReads/packages';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -172,6 +173,7 @@ describe('Client Devices: deep links and WiFi actions', () => {
   });
 
   it('wakes a wired device on its network bridge, and offers etherwake when it is missing', async () => {
+    seedPackages(router, '', { wol: true });
     const drawer = await openClient('laptop');
     fireEvent.click(await within(drawer).findByRole('button', { name: 'Wake' }));
     await within(drawer).findByText(/Wake-up sent/);

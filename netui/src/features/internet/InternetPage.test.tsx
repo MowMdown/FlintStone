@@ -10,6 +10,7 @@ import sqmJson from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.sqm.json
 import upnpdJson from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.upnpd.json';
 import ddnsJson from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.ddns.json';
 import dumpJson from '../../../test/fixtures/ubus/dl-wrx36/plain/network.interface.dump.json';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -171,16 +172,15 @@ describe('Internet', () => {
     });
   });
 
-  it('offers SQM, UPnP and DDNS as add-ons when those packages are missing', async () => {
+  it('FlintStone: shows no SQM, UPnP or DDNS card when those packages are missing', async () => {
     resetRouter();
     renderApp('#/settings/internet');
     await card('Primary (WAN1)');
-    // Each its own card, marked as not installed, with Install.
+    await screen.findByRole('heading', { name: 'Advanced' });
+    await settle();
     for (const title of ['Smart Queues', 'UPnP', 'Dynamic DNS']) {
-      const c = (await screen.findByRole('heading', { name: new RegExp(`^${title}\\s*Not installed`) })).closest('section') as HTMLElement;
-      expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: new RegExp(`^${title}`) })).toBeNull();
     }
-    const adv = (await screen.findByRole('heading', { name: 'Advanced' })).closest('section') as HTMLElement;
-    expect(within(adv).queryByRole('button', { name: 'Install' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
   });
 });

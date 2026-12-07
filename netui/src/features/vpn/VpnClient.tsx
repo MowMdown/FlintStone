@@ -22,7 +22,7 @@ import { Drawer } from '../../components/overlay';
 import { IconGlobe, IconTrash } from '../../components/icons';
 import { Banner, Button, Card, Detail, Dot, Pill, Segmented, Stat, Toggle, ToggleRow } from '../../components/ui';
 import { ConfirmModal, PLAN } from './ServerForms';
-import { InstallAddon, NotInstalled } from '../../components/InstallAddon';
+import { FLINTSTONE_HIDE_MISSING, InstallAddon, NotInstalled } from '../../components/InstallAddon';
 
 interface Props {
   network: UciConfig;
@@ -53,6 +53,8 @@ export function VpnClientSection({ network, firewall, dump, wg, noWireguard, now
 
   const tone = !client?.enabled ? 'neutral' : client.live?.connected ? 'ok' : 'warn';
   const status = !client?.enabled ? 'Off' : client.live?.connected ? 'Connected' : 'Connecting';
+  // FlintStone: nothing to show without WireGuard (installed from Add-ons).
+  if (noWireguard && !client && FLINTSTONE_HIDE_MISSING) return null;
 
   return (
     <>

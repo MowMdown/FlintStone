@@ -6,6 +6,7 @@ import { applyReviewed } from '../../../test/applyFlow';
 import { pick, type } from '../../../test/dom';
 import type { UciGet } from '../../api/types';
 import recorded from '../../../test/fixtures/ubus/bench-v2/gateway.uci.get.opennds.json';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -67,11 +68,11 @@ describe('guest portal', () => {
 });
 
 describe('without opennds', () => {
-  it('offers the add-on', async () => {
+  it('FlintStone: shows no card for it (installed from Add-ons)', async () => {
     resetRouter();
-    const c = await card();
-    expect(c.textContent).toMatch(/sign-in page before they get internet/);
-    expect(within(c).getByRole('heading').textContent).toMatch(/Not installed/);
-    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+    renderApp('#/settings/networks');
+    // Its config read fails (not installed) only after a retry.
+    await settle(2500);
+    expect(screen.queryByRole('heading', { name: /^Guest portal/ })).toBeNull();
   });
 });

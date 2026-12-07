@@ -7,6 +7,7 @@ import { applyReviewed } from '../../../test/applyFlow';
 import dohCfg from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.https-dns-proxy.json';
 import dohDhcp from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.dhcp.doh-active.json';
 import plainWrxDhcp from '../../../test/fixtures/ubus/dl-wrx36/plain/uci.get.dhcp.json';
+import { settle } from '../../../test/settle';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
 
@@ -109,10 +110,12 @@ describe('DNS over HTTPS', () => {
   };
   const execs = () => router.calls.filter((c) => c.object === 'file').map((c) => (c.args.params as string[])[0]);
 
-  it('offers the add-on when it is not installed', async () => {
-    const c = await card();
-    expect(c.textContent).toMatch(/Encrypts the router’s DNS lookups/);
-    expect(within(c).getByRole('button', { name: 'Install' })).toBeTruthy();
+  it('FlintStone: shows no card when it is not installed (installed from Add-ons)', async () => {
+    renderApp('#/settings/routing');
+    fireEvent.click(await screen.findByRole('tab', { name: 'DNS' }));
+    // Its config read fails (not installed) only after a retry.
+    await settle(2500);
+    expect(screen.queryByRole('heading', { name: /DNS over HTTPS/ })).toBeNull();
   });
 
   it('switches off: cleans up dnsmasq through the apply, then stops the proxy', async () => {

@@ -4,6 +4,9 @@ import type { AddonKey } from '../api/types';
 import { getSession } from '../api/ubus';
 import { Button, Card, Dot, Pill } from './ui';
 
+/** FlintStone: cards of add-ons that are not installed are hidden, not offered. */
+export const FLINTSTONE_HIDE_MISSING = true;
+
 const AddonDialog = lazy(() => import('./AddonDialog').then((m) => ({ default: m.AddonDialog })));
 
 /** "Install" next to a feature whose package is missing. Read-only users do not get it. */
@@ -69,6 +72,9 @@ export function AddonCard({
   where?: string;
   children: preact.ComponentChildren;
 }) {
+  // FlintStone: a feature whose package is not installed shows no card; it is
+  // installed from Add-ons. (Upstream netui offered it here.)
+  if (FLINTSTONE_HIDE_MISSING) return null;
   return (
     <Card title={<TitleWithPill title={title} pill={<NotInstalled />} />}>
       <AddonMissing addon={addon} mac={mac} where={where}>
