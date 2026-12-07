@@ -3,4 +3,16 @@
 # routine chatter (route changes, DERP and peer paths) to stderr. Hand it to
 # procd on stdout instead, as daemon.info. exec keeps tailscaled's PID, and this
 # file's name keeps the log tag "tailscaled".
+#
+# At boot, wait for the internet first (an IPv4 default route; IPv6 may have
+# one from router adverts before the WAN works), up to 60 s: started earlier,
+# tailscaled's first sign-in fails ("network is unreachable") and it can stay
+# stuck in NoState. Without a WAN it starts anyway after the wait.
+i=0
+while [ "$i" -lt 60 ] && [ -z "$(ip -4 route show default 2>/dev/null)" ]; do
+	sleep 1
+	i=$((i + 1))
+done
+# Just came up: give mwan3 a moment to count the WAN as online.
+[ "$i" -gt 0 ] && sleep 3
 exec /opt/tailscale/tailscaled "$@" 2>&1

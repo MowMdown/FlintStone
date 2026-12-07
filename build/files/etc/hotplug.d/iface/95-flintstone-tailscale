@@ -1,7 +1,8 @@
 #!/bin/sh
-# FlintStone: Tailscale starts at boot before the internet is up; its first
-# sign-in fails ("network is unreachable") and it can stay stuck in NoState
-# after the WAN comes up. When a WAN comes up, restart it if it is stuck.
+# FlintStone: a backstop. Started before the internet is up, tailscaled's
+# first sign-in fails ("network is unreachable") and it can stay stuck in
+# NoState; log/tailscaled now waits for the WAN first. If it still gets stuck,
+# restart it when a WAN comes up.
 # A working or signed-out Tailscale is left alone.
 
 [ "$ACTION" = ifup ] || exit 0
