@@ -10,6 +10,10 @@ on:
     paths: ['netui/**', 'build/**', 'docker/**', '.github/workflows/builder.yml']
   pull_request:
   workflow_dispatch:
+    inputs:
+      openwrt:
+        description: OpenWrt release for the SDK (blank = Build firmware's default)
+        default: ''
 
 permissions:
   contents: read
@@ -27,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: docker/pkgs
-          key: netui-apk-25.12-${{ hashFiles('netui/**') }}
+          key: netui-apk-${{ inputs.openwrt || '25.12' }}-${{ hashFiles('netui/**') }}
 
       - uses: actions/setup-node@v4
         with:
@@ -48,18 +52,19 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/sdk
-          key: netui-sdk-x86-64-openwrt-25.12-${{ github.run_id }}
-          restore-keys: netui-sdk-x86-64-openwrt-25.12-
+          key: netui-sdk-x86-64-openwrt-${{ inputs.openwrt || '25.12' }}-${{ github.run_id }}
+          restore-keys: netui-sdk-x86-64-openwrt-${{ inputs.openwrt || '25.12' }}-
 
       - name: Build netui packages (.apk, OpenWrt 25.12 SDK)
         if: steps.apk.outputs.cache-hit != 'true'
         env:
           SDK_CACHE: ${{ runner.temp }}/sdk
+          OPENWRT: ${{ inputs.openwrt }}
         run: |
-          # The release firmware builds use (firmware.yml's default): a fixed
-          # SDK, so the cached one stays good.
-          export SDK_RELEASE="$(sed -n "s/^ *default: '\(2[0-9]\.[0-9.]*\)'.*/\1/p" .github/workflows/firmware.yml | head -n1)"
-          [ -n "$SDK_RELEASE" ] || { echo "no OpenWrt release in firmware.yml" >&2; exit 1; }
+          # The release asked for, else the one firmware builds use
+          # (firmware.yml's default): a fixed SDK, so the cached one stays good.
+          export SDK_RELEASE="${OPENWRT:-$(sed -n "s/^ *default: '\(2[0-9]\.[0-9.]*\)'.*/\1/p" .github/workflows/firmware.yml | head -n1)}"
+          case "$SDK_RELEASE" in 2[0-9].[0-9]*.[0-9]*) ;; *) echo "not an OpenWrt release: '$SDK_RELEASE' (e.g. 25.12.6)" >&2; exit 1 ;; esac
           echo "SDK from OpenWrt $SDK_RELEASE"
           version="$(node -p 'require("./netui/package.json").version')"
           netui/scripts/build-package.sh x86-64-openwrt-25.12 "$version"
