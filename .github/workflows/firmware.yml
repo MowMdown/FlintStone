@@ -43,9 +43,11 @@ jobs:
           OPENWRT: ${{ inputs.openwrt }}
           TARGET: ${{ inputs.target }}
           HOSTNAME_SET: ${{ vars.HOSTNAME_SET || 'FlintStone' }}
-          LAN_IP: ${{ vars.LAN_IP || '10.0.0.1/16' }}
-          DHCP_START: ${{ vars.DHCP_START || '257' }}
-          DHCP_LIMIT: ${{ vars.DHCP_LIMIT || '254' }}
+          # Empty: OpenWrt's defaults (192.168.1.1/24, DHCP .100-.249), where a
+          # new or fresh install comes up. Upgrades keep the router's own.
+          LAN_IP: ${{ vars.LAN_IP }}
+          DHCP_START: ${{ vars.DHCP_START }}
+          DHCP_LIMIT: ${{ vars.DHCP_LIMIT }}
           TIMEZONE: ${{ vars.TIMEZONE || 'EST5EDT,M3.2.0,M11.1.0' }}
           ZONENAME: ${{ vars.ZONENAME || 'America/New_York' }}
           COUNTRY: ${{ vars.COUNTRY || 'US' }}
