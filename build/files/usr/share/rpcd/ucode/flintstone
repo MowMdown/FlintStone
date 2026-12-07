@@ -1,6 +1,6 @@
 'use strict';
-// FlintStone operating mode for netui: router or access point (behind another
-// router). The switch itself is /usr/libexec/flintstone/mode.
+// FlintStone operating mode for netui: router, access point (behind another
+// router) or hotel (the hotel's network as the internet). The switch itself is /usr/libexec/flintstone/mode.
 
 import { readfile, writefile, access, popen, chmod, rename, unlink } from 'fs';
 import { cursor } from 'uci';
@@ -8,6 +8,16 @@ import { cursor } from 'uci';
 const SAVED = '/etc/flintstone/router';
 const PENDING = '/etc/flintstone/pending';
 const MODE = '/usr/libexec/flintstone/mode';
+const HOTEL_ACTIVE = '/etc/flintstone/hotel/active';
+const HOTEL_RUN = '/var/run/flintstone-hotel.json';
+
+// Hotel mode's login watcher: online, login (sign-in page needed), no_internet
+// or connecting, the sign-in page's address, and since when.
+function hotel_status() {
+	let s = null;
+	try { s = json(readfile(HOTEL_RUN) ?? ''); } catch (e) { s = null; }
+	return { state: s?.state ?? 'connecting', portal: s?.portal || null, since: +(s?.since ?? 0) };
+}
 
 function status() {
 	const ap = !!access(`${SAVED}/network`);
@@ -20,7 +30,14 @@ function status() {
 			ip = ip[0];
 		router_ip = ip ? split(ip, '/')[0] : null;
 	}
-	return { mode: ap ? 'ap' : 'router', pending: ap && deadline ? deadline : null, now: time(), router_ip };
+	const hotel = !ap && !!access(HOTEL_ACTIVE);
+	return {
+		mode: ap ? 'ap' : hotel ? 'hotel' : 'router',
+		pending: ap && deadline ? deadline : null,
+		now: time(),
+		router_ip,
+		hotel: hotel ? hotel_status() : null,
+	};
 }
 
 function run_cmd(cmd) {
@@ -325,9 +342,10 @@ return {
 			args: { mode: '' },
 			call: function(req) {
 				const m = req.args.mode;
-				if (m != 'ap' && m != 'router')
-					return { error: 'mode must be ap or router' };
-				return status().mode == m ? { result: true } : run(m);
+				if (m != 'ap' && m != 'router' && m != 'hotel')
+					return { error: 'mode must be ap, router or hotel' };
+				// Hotel again: apply changed hotel settings.
+				return status().mode == m && m != 'hotel' ? { result: true } : run(m);
 			}
 		},
 		confirm: { call: () => run('confirm') },

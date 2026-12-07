@@ -1,0 +1,328 @@
+#!/bin/sh
+# FlintStone hotel mode: router mode with the hotel's network as the
+# internet, through WiFi (a client on one radio) or the WAN port.
+#
+#   hotel on       switch to hotel mode, or apply changed settings in it
+#   hotel off      back to router mode as it was
+#   hotel run      the login watcher (flintstone-hotel service)
+#   hotel status   JSON: active, state, portal, since
+#
+# Settings, kept for the next stay (/etc/config/flintstone, section hotel):
+#   uplink    wifi | ethernet
+#   radio     the wifi-device that joins the hotel's WiFi
+#   ssid, encryption (none owe psk2 sae sae-mixed), key
+#   macaddr   Camouflage: the MAC the hotel sees; empty: the router's own
+#   login     1: login mode (below); 0: off
+#
+# Login mode: while the hotel's network is up but the internet is not (the
+# probe URL does not answer 204), the hotel's sign-in page has to load: the
+# router's DNS uses the hotel's servers without rebind protection, and
+# AdGuard Home, DNS over HTTPS, Tailscale and the WireGuard VPN client (and
+# its kill switch) are paused. Once the probe answers, all of it comes back.
+#
+# What router mode had is saved in $SAVED and put back by `off`; the login
+# pause records what it stopped in $LOGIN. Both survive reboots.
+
+DIR=${FLINTSTONE_DIR:-/etc/flintstone}
+SAVED=$DIR/hotel
+LOGIN=$SAVED/login
+RUN=/var/run/flintstone-hotel.json
+STA=fs_hotel_sta
+MACSEC=fs_hotel_mac
+PROBE=${FLINTSTONE_HOTEL_PROBE:-http://connectivitycheck.gstatic.com/generate_204}
+STEP=${FLINTSTONE_HOTEL_STEP:-10}
+FAILS=${FLINTSTONE_HOTEL_FAILS:-3}
+# After signing in: this long before the next login pause, so a slow AdGuard
+# upstream does not flip the router back and forth.
+HOLD=${FLINTSTONE_HOTEL_HOLD:-60}
+AGH=/usr/libexec/flintstone/adguard
+
+say() { logger -t flintstone-hotel "$*" 2>/dev/null; echo "$*"; }
+die() { echo "$*" >&2; exit 1; }
+cfg() { uci -q get "flintstone.hotel.$1"; }
+now() { date +%s; }
+wan_port() { jsonfilter -i /etc/board.json -e '@.network.wan.device' 2>/dev/null; }
+# A device section for the port (netui's WAN MAC setting writes one).
+dev_section() {
+	for s in $(uci -q show network | sed -n "s/^network\.\([^.]*\)\.name='$1'$/\1/p"); do
+		[ "$(uci -q get "network.$s")" = device ] && { echo "$s"; return; }
+	done
+}
+valid_mac() { # unicast, not all zeros
+	echo "$1" | grep -qiE '^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$' && [ "$1" != 00:00:00:00:00:00 ]
+}
+running() { [ -x "/etc/init.d/$1" ] && "/etc/init.d/$1" running >/dev/null 2>&1; }
+
+reload_net() {
+	# After the ubus reply: the network reload can drop the caller's connection.
+	(
+		sleep 2
+		service network reload
+		wifi reload
+		/etc/init.d/dnsmasq reload
+	) </dev/null >/dev/null 2>&1 &
+}
+
+check() {
+	uplink=$(cfg uplink)
+	mac=$(cfg macaddr)
+	port=$(wan_port)
+	[ -n "$port" ] || die "No WAN port in /etc/board.json."
+	case "$uplink" in
+	wifi)
+		radio=$(cfg radio)
+		[ -n "$radio" ] || radio=$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p' | head -n1)
+		[ "$(uci -q get "wireless.$radio")" = wifi-device ] || die "No radio $radio for the hotel's WiFi."
+		[ -n "$(cfg ssid)" ] || die "Choose the hotel's WiFi network."
+		enc=$(cfg encryption)
+		case "${enc:-none}" in
+		none | owe) ;;
+		psk2 | sae | sae-mixed)
+			n=$(cfg key | wc -c)
+			[ "$n" -ge 9 ] && [ "$n" -le 64 ] || die "The WiFi password must be 8 to 63 characters."
+			;;
+		*) die "Unknown WiFi security: $enc" ;;
+		esac
+		;;
+	ethernet) ;;
+	*) die "Choose WiFi or Ethernet for the hotel's internet." ;;
+	esac
+	[ -z "$mac" ] || valid_mac "$mac" || die "$mac is not a usable MAC address."
+}
+
+save() {
+	[ -f "$SAVED/active" ] && return 0
+	[ -f "$DIR/router/network" ] && die "The Flint is an access point: switch to router mode first."
+	umask 077
+	rm -rf "$SAVED.new" && mkdir -p "$SAVED.new"
+	ds=$(dev_section "$port")
+	{
+		printf "wan_device='%s'\n" "$(uci -q get network.wan.device)"
+		printf "wan_proto='%s'\n" "$(uci -q get network.wan.proto)"
+		printf "wan6_device='%s'\n" "$(uci -q get network.wan6.device)"
+		printf "mac_section='%s'\n" "$ds"
+		printf "mac_was='%s'\n" "$([ -n "$ds" ] && uci -q get "network.$ds.macaddr")"
+		/etc/init.d/mwan3 enabled 2>/dev/null && echo "mwan3=1"
+	} >"$SAVED.new/router"
+	uci -q show wireless.wanb_sta | sed 's/^/set /' >"$SAVED.new/wanb_sta.uci"
+	mv "$SAVED.new" "$SAVED"
+}
+
+# The WAN port's MAC: $1, or what router mode had.
+port_mac() {
+	. "$SAVED/router"
+	if [ -n "$mac_section" ]; then
+		if [ -n "$1" ]; then uci set "network.$mac_section.macaddr=$1"
+		elif [ -n "$mac_was" ]; then uci set "network.$mac_section.macaddr=$mac_was"
+		else uci -q delete "network.$mac_section.macaddr"; fi
+	elif [ -n "$1" ]; then
+		uci set "network.$MACSEC=device"
+		uci set "network.$MACSEC.name=$port"
+		uci set "network.$MACSEC.macaddr=$1"
+	else
+		uci -q delete "network.$MACSEC"
+	fi
+}
+
+on() {
+	check
+	save
+	. "$SAVED/router"
+	uci -q delete wireless.wanb_sta
+	if [ "$uplink" = wifi ]; then
+		uci -q delete network.wan.device
+		[ -n "$wan6_device" ] && uci set network.wan6.device='@wan'
+		port_mac ""
+		uci set "wireless.$STA=wifi-iface"
+		uci set "wireless.$STA.device=$radio"
+		uci set "wireless.$STA.mode=sta"
+		uci set "wireless.$STA.network=wan"
+		uci set "wireless.$STA.ssid=$(cfg ssid)"
+		uci set "wireless.$STA.encryption=$(cfg encryption || echo none)"
+		case "$(cfg encryption)" in
+		psk2 | sae | sae-mixed) uci set "wireless.$STA.key=$(cfg key)" ;;
+		*) uci -q delete "wireless.$STA.key" ;;
+		esac
+		if [ -n "$mac" ]; then uci set "wireless.$STA.macaddr=$mac"; else uci -q delete "wireless.$STA.macaddr"; fi
+		uci -q delete "wireless.$STA.disabled"
+		uci -q delete "wireless.$radio.disabled"
+	else
+		uci set network.wan.device="${wan_device:-$port}"
+		[ -n "$wan6_device" ] && uci set network.wan6.device="$wan6_device"
+		port_mac "$mac"
+		uci -q delete "wireless.$STA"
+	fi
+	uci set network.wan.proto='dhcp'
+	uci commit network
+	uci commit wireless
+	/etc/init.d/mwan3 disable 2>/dev/null; /etc/init.d/mwan3 stop 2>/dev/null
+	: >"$SAVED/active"
+	[ "$(cfg login)" = 0 ] && login_off
+	/etc/init.d/flintstone-hotel enable 2>/dev/null
+	/etc/init.d/flintstone-hotel restart 2>/dev/null
+	say "hotel mode: internet through $([ "$uplink" = wifi ] && echo "WiFi $(cfg ssid)" || echo "the WAN port")${mac:+, MAC $mac}"
+	reload_net
+}
+
+off() {
+	[ -f "$SAVED/active" ] || return 0
+	/etc/init.d/flintstone-hotel stop 2>/dev/null
+	login_off
+	. "$SAVED/router"
+	port=$(wan_port)
+	if [ -n "$wan_device" ]; then uci set network.wan.device="$wan_device"; else uci -q delete network.wan.device; fi
+	[ -n "$wan_proto" ] && uci set network.wan.proto="$wan_proto"
+	if [ -n "$wan6_device" ]; then uci set network.wan6.device="$wan6_device"; fi
+	port_mac ""
+	uci -q delete "wireless.$STA"
+	[ -s "$SAVED/wanb_sta.uci" ] && uci batch <"$SAVED/wanb_sta.uci"
+	uci commit network
+	uci commit wireless
+	[ "$mwan3" = 1 ] && /etc/init.d/mwan3 enable && (sleep 5; /etc/init.d/mwan3 restart) </dev/null >/dev/null 2>&1 &
+	rm -rf "$SAVED" "$RUN"
+	say "router mode again"
+	reload_net
+}
+
+# --- Login mode
+
+wan_status() { ubus call network.interface.wan status 2>/dev/null; }
+wan_up() { [ "$(wan_status | jsonfilter -e '@.up')" = true ]; }
+# The DNS servers the hotel's DHCP gave (also when the WAN ignores them).
+hotel_dns() { wan_status | jsonfilter -e '@["dns-server"][*]' -e '@.inactive["dns-server"][*]' 2>/dev/null | sort -u; }
+
+# The login record, read fresh: nothing left over from an earlier sign-in.
+load_login() {
+	doh='' agh='' ts='' wg='' kill='' kill_was='' rebind_was='' noresolv_was='' servers_was=''
+	. "$LOGIN"
+}
+
+# Stop what login mode pauses; at boot again, as they start by themselves.
+pause() {
+	load_login
+	[ "$doh" = 1 ] && running https-dns-proxy && /etc/init.d/https-dns-proxy stop
+	[ "$ts" = 1 ] && running tailscale && /etc/init.d/tailscale stop
+	[ "$wg" = 1 ] && ifdown vpnclient
+	return 0
+}
+
+login_on() {
+	[ -f "$LOGIN" ] && return 0
+	umask 077
+	{
+		running https-dns-proxy && echo "doh=1"
+		[ -x /etc/init.d/adguardhome ] && /etc/init.d/adguardhome enabled && running adguardhome && echo "agh=1"
+		running tailscale && echo "ts=1"
+		[ "$(uci -q get network.vpnclient)" = interface ] && [ "$(uci -q get network.vpnclient.disabled)" != 1 ] && echo "wg=1"
+		if [ -n "$(uci -q get firewall.netui_vpnclient_kill)" ] && [ "$(uci -q get firewall.netui_vpnclient_kill.enabled)" != 0 ]; then
+			echo "kill=1"
+			printf "kill_was='%s'\n" "$(uci -q get firewall.netui_vpnclient_kill.enabled)"
+		fi
+		printf "rebind_was='%s'\n" "$(uci -q get dhcp.@dnsmasq[0].rebind_protection)"
+		printf "noresolv_was='%s'\n" "$(uci -q get dhcp.@dnsmasq[0].noresolv)"
+		printf "servers_was='%s'\n" "$(uci -q get dhcp.@dnsmasq[0].server | tr -d "'")"
+	} >"$LOGIN.new"
+	mv "$LOGIN.new" "$LOGIN"
+	# The DNS proxy puts dnsmasq's servers back when it stops: first.
+	pause
+	[ "$agh" = 1 ] && "$AGH" off >/dev/null
+	if [ "$kill" = 1 ]; then
+		uci set firewall.netui_vpnclient_kill.enabled=0
+		uci commit firewall
+		fw4 -q reload
+	fi
+	uci set dhcp.@dnsmasq[0].rebind_protection=0
+	uci -q delete dhcp.@dnsmasq[0].server
+	servers=$(hotel_dns | tr '\n' ' ')
+	if [ -n "$servers" ]; then
+		uci set dhcp.@dnsmasq[0].noresolv=1
+		for s in $servers; do uci add_list dhcp.@dnsmasq[0].server="$s"; done
+	else
+		uci set dhcp.@dnsmasq[0].noresolv=0
+	fi
+	uci commit dhcp
+	/etc/init.d/dnsmasq restart
+	say "no internet yet: login mode (the hotel's DNS${servers:+ $servers}; AdGuard, DNS over HTTPS and VPNs paused)"
+}
+
+login_off() {
+	[ -f "$LOGIN" ] || return 0
+	load_login
+	if [ -n "$rebind_was" ]; then uci set dhcp.@dnsmasq[0].rebind_protection="$rebind_was"; else uci -q delete dhcp.@dnsmasq[0].rebind_protection; fi
+	if [ -n "$noresolv_was" ]; then uci set dhcp.@dnsmasq[0].noresolv="$noresolv_was"; else uci -q delete dhcp.@dnsmasq[0].noresolv; fi
+	uci -q delete dhcp.@dnsmasq[0].server
+	for s in $servers_was; do uci add_list dhcp.@dnsmasq[0].server="$s"; done
+	uci commit dhcp
+	if [ "$kill" = 1 ]; then
+		if [ -n "$kill_was" ]; then uci set firewall.netui_vpnclient_kill.enabled="$kill_was"; else uci -q delete firewall.netui_vpnclient_kill.enabled; fi
+		uci commit firewall
+		fw4 -q reload
+	fi
+	# AdGuard moves dnsmasq to its port and restarts it.
+	if [ "$agh" = 1 ]; then "$AGH" on >/dev/null || /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq restart; fi
+	[ "$doh" = 1 ] && /etc/init.d/https-dns-proxy start
+	[ "$wg" = 1 ] && ifup vpnclient
+	[ "$ts" = 1 ] && /etc/init.d/tailscale start
+	rm -f "$LOGIN"
+	say "signed in: DNS, AdGuard and VPNs are back"
+}
+
+# "<http code> <redirect url>"; code 000 when nothing answered.
+probe() { curl -s -o /dev/null --max-time 5 -w '%{http_code} %{redirect_url}' "$PROBE" 2>/dev/null; }
+
+write_status() { # state portal
+	portal=$(printf '%s' "$2" | tr -d '"\\\\')
+	printf '{"state":"%s","portal":"%s","since":%s}\n' "$1" "$portal" "$since" >"$RUN.new" && mv "$RUN.new" "$RUN"
+}
+
+run() {
+	fails=0 ok_at=0 state='' since=$(now)
+	[ -f "$LOGIN" ] && pause
+	while [ -f "$SAVED/active" ]; do
+		r=$(probe)
+		code=${r%% *}
+		loc=${r#* }
+		[ "$loc" = "$r" ] && loc=
+		if [ "$code" = 204 ]; then
+			fails=0
+			[ -f "$LOGIN" ] && { login_off; ok_at=$(now); }
+			new=online portal=
+		elif ! wan_up; then
+			fails=0
+			new=connecting portal=
+		else
+			fails=$((fails + 1))
+			portal=${loc:-$PROBE}
+			if [ "$(cfg login)" = 0 ]; then
+				login_off
+				new=no_internet
+			elif [ -f "$LOGIN" ]; then
+				new=login
+			elif [ "$fails" -ge "$FAILS" ] && [ $(($(now) - ok_at)) -ge "$HOLD" ]; then
+				login_on
+				new=login
+			else
+				new=no_internet
+			fi
+		fi
+		[ "$new" = "$state" ] || { state=$new; since=$(now); }
+		write_status "$state" "$portal"
+		sleep "$STEP"
+	done
+}
+
+status() {
+	if [ -f "$SAVED/active" ]; then
+		if [ -s "$RUN" ]; then sed 's/^{/{"active":true,/' "$RUN"; else echo '{"active":true,"state":"connecting","portal":"","since":0}'; fi
+	else
+		echo '{"active":false}'
+	fi
+}
+
+case "$1" in
+on) on ;;
+off) off ;;
+run) run ;;
+status) status ;;
+*) echo "usage: hotel on|off|run|status" >&2; exit 2 ;;
+esac

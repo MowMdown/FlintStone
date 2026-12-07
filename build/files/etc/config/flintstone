@@ -1,0 +1,5 @@
+# FlintStone settings netui keeps. hotel: hotel mode
+# (/usr/libexec/flintstone/hotel), kept for the next stay.
+config hotel 'hotel'
+	option uplink 'wifi'
+	option login '1'

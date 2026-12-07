@@ -6,8 +6,11 @@
 #           included, joins br-lan; the address comes from that router's DHCP;
 #           no DHCP server, IPv6 announcements, firewall, multi-WAN or repeater.
 #           Devices on the Flint show up on the main router as its own.
+#   hotel   Router mode with the hotel's WiFi or Ethernet as the internet, an
+#           optional cloned MAC and a login watcher for its sign-in page
+#           (/usr/libexec/flintstone/hotel). Switch to it from router mode.
 #
-#   mode ap | router | confirm | resume
+#   mode ap | router | hotel | confirm | resume
 #
 # Switching to ap keeps the router-mode settings in $SAVED; `router` puts them
 # back. A switch to ap must be confirmed (netui's Keep button) within $TIMEOUT
@@ -18,6 +21,7 @@ SAVED=/etc/flintstone/router
 PENDING=/etc/flintstone/pending
 TIMEOUT=600
 SELF=/usr/libexec/flintstone/mode
+HOTEL=/usr/libexec/flintstone/hotel
 
 reload_all() {
 	# After the ubus reply: the network reload drops the caller's connection.
@@ -43,6 +47,7 @@ start_timer() {
 
 to_ap() {
 	[ -f "$SAVED/network" ] && return 0
+	[ -f /etc/flintstone/hotel/active ] && { echo "The Flint is in hotel mode: switch to router mode first." >&2; exit 1; }
 	br="$(uci show network 2>/dev/null | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n1)"
 	[ -n "$br" ] || { echo "No br-lan bridge in the network settings." >&2; exit 1; }
 	if uci show network 2>/dev/null | grep -q "=bridge-vlan$"; then
@@ -90,8 +95,9 @@ to_router() {
 
 case "$1" in
 	ap) to_ap ;;
-	router) to_router ;;
+	router) if [ -f /etc/flintstone/hotel/active ]; then "$HOTEL" off; else to_router; fi ;;
+	hotel) exec "$HOTEL" on ;;
 	confirm) rm -f "$PENDING" ;;
 	resume) [ -f "$PENDING" ] && start_timer ;;
-	*) echo "usage: mode ap|router|confirm|resume" >&2; exit 2 ;;
+	*) echo "usage: mode ap|router|hotel|confirm|resume" >&2; exit 2 ;;
 esac

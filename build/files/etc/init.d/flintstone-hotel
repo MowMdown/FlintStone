@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+# Hotel mode's login watcher (/usr/libexec/flintstone/hotel run): only while
+# the Flint is in hotel mode, so it carries on after a reboot there.
+
+START=99
+USE_PROCD=1
+
+start_service() {
+	[ -f /etc/flintstone/hotel/active ] || return 0
+	procd_open_instance
+	procd_set_param command /usr/libexec/flintstone/hotel run
+	procd_set_param respawn
+	procd_close_instance
+}
