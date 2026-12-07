@@ -25,6 +25,8 @@ mkdir -p "$out"
 # The SDK runs as its own user (uid 1000); let it write here whatever our uid is.
 chmod a+rwx "$out"
 
+# SDK_RELEASE: an OpenWrt release (25.12.6) to take the SDK from, instead of
+# the image's own (a 25.12 snapshot, rebuilt often).
 # SDK_CACHE: a folder that keeps the SDK archive between runs (CI caches it),
 # instead of setup.sh downloading it every time. Still checked against the
 # GPG-signed sha256sums; downloaded again when the SDK changes.
@@ -42,6 +44,7 @@ docker run --rm \
   -v "$out:/out" \
   -e NETUI_VERSION="$version" \
   -e UPSTREAM_URL="${UPSTREAM_URL:-https://downloads.openwrt.org}" \
+  ${SDK_RELEASE:+-e VERSION_PATH="releases/$SDK_RELEASE"} \
   "${cache[@]}" \
   "ghcr.io/openwrt/sdk:$sdk" \
   bash -euo pipefail -c '

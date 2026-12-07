@@ -56,6 +56,11 @@ jobs:
         env:
           SDK_CACHE: ${{ runner.temp }}/sdk
         run: |
+          # The release firmware builds use (firmware.yml's default): a fixed
+          # SDK, so the cached one stays good.
+          export SDK_RELEASE="$(sed -n "s/^ *default: '\(2[0-9]\.[0-9.]*\)'.*/\1/p" .github/workflows/firmware.yml | head -n1)"
+          [ -n "$SDK_RELEASE" ] || { echo "no OpenWrt release in firmware.yml" >&2; exit 1; }
+          echo "SDK from OpenWrt $SDK_RELEASE"
           version="$(node -p 'require("./netui/package.json").version')"
           netui/scripts/build-package.sh x86-64-openwrt-25.12 "$version"
           mkdir -p docker/pkgs
