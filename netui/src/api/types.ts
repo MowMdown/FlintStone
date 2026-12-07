@@ -849,6 +849,8 @@ export interface TailscalePrefsRaw {
 
 export interface TailscaleStatus {
   installed: boolean;
+  /** Started at boot (the master switch); absent from older plugins. */
+  enabled?: boolean;
   status?: TailscaleStatusRaw | null;
   prefs?: TailscalePrefsRaw | null;
   error?: string | null;

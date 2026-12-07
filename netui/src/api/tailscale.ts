@@ -27,6 +27,8 @@ async function act(method: string, args: object = {}): Promise<void> {
 
 export const tailscaleLogin = () => act('login');
 export const tailscaleUp = () => act('up');
+/** The master switch: start the daemon now and at boot, or stop it for good. */
+export const tailscaleService = (on: boolean) => act('service', { on });
 export const tailscaleDown = () => act('down');
 export const tailscaleLogout = () => act('logout');
 export const tailscaleSet = (routes: string[], exitNode: boolean) => act('set', { routes, exit_node: exitNode });

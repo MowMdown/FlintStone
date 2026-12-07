@@ -24,7 +24,7 @@ import type { TailscaleStatus, UciConfig, UciValue } from '../api/types';
 import { list, sectionsOfType, str, type UciOp } from '../api/uci';
 import { wanZoneName } from './network';
 
-export type TailscaleState = 'not-installed' | 'daemon-down' | 'needs-login' | 'stopped' | 'starting' | 'running';
+export type TailscaleState = 'not-installed' | 'off' | 'daemon-down' | 'needs-login' | 'stopped' | 'starting' | 'running';
 
 export interface TailscalePeer {
   name: string;
@@ -63,6 +63,7 @@ export function normalizeTailscale(r: TailscaleStatus | undefined): Tailscale | 
     health: [] as string[],
   };
   if (!r.installed) return { ...base, state: 'not-installed' };
+  if (r.enabled === false && !s) return { ...base, state: 'off' };
   if (!s) return { ...base, state: 'daemon-down' };
   const backend = s.BackendState ?? '';
   const state: TailscaleState =

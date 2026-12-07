@@ -7,6 +7,7 @@ import {
   tailscaleKeys,
   tailscaleLogin,
   tailscaleLogout,
+  tailscaleService,
   tailscaleSet,
   tailscaleUp,
   useTailscale,
@@ -22,7 +23,7 @@ import {
   type TailscaleAccess,
 } from '../../model/tailscale';
 import { IconExternal } from '../../components/icons';
-import { Banner, Button, Card, Detail, Dot, Pill, Spinner, Stat, ToggleRow } from '../../components/ui';
+import { Banner, Button, Card, Detail, Dot, Pill, Spinner, Stat, Toggle, ToggleRow } from '../../components/ui';
 import { PLAN } from './ServerForms';
 import { AddonMissing } from '../../components/InstallAddon';
 
@@ -124,6 +125,7 @@ export function TailscaleCard({
     starting: 'Connecting',
     'needs-login': 'Not signed in',
     stopped: 'Disconnected',
+    off: 'Off',
     'daemon-down': 'Not running',
     'not-installed': 'Not installed',
   }[ts.state];
@@ -140,25 +142,36 @@ export function TailscaleCard({
         </span>
       }
       actions={
-        ts.state === 'running' || ts.state === 'stopped' ? (
+        ts.state === 'not-installed' ? undefined : (
           <>
-            {ts.state === 'running' ? (
+            <Toggle
+              label="Tailscale on"
+              checked={ts.state !== 'off'}
+              disabled={busy}
+              onChange={(on) => void run(() => tailscaleService(on), on)}
+            />
+            {ts.state === 'running' && (
               <Button onClick={() => void run(tailscaleDown)} disabled={busy}>
                 Disconnect
               </Button>
-            ) : (
+            )}
+            {ts.state === 'stopped' && (
               <Button onClick={() => void run(tailscaleUp, true)} disabled={busy}>
                 Connect
               </Button>
             )}
-            <Button onClick={() => void run(tailscaleLogout)} disabled={busy}>
-              Sign Out
-            </Button>
+            {(ts.state === 'running' || ts.state === 'stopped') && (
+              <Button onClick={() => void run(tailscaleLogout)} disabled={busy}>
+                Sign Out
+              </Button>
+            )}
           </>
-        ) : undefined
+        )
       }
     >
-      {ts.state === 'not-installed' ? (
+      {ts.state === 'off' ? (
+        <p class="text-muted">Tailscale is off. Turn it on to reach your home network from your other devices.</p>
+      ) : ts.state === 'not-installed' ? (
         <div class="space-y-3">
           <AddonMissing addon="tailscale">
             Reach your home network from anywhere, even when your internet provider shares its public address

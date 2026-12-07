@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { RPC_OBJECT_NOT_FOUND, RpcError, TransportError } from '../../api/ubus';
 import { resetRouter, router, stageOn } from '../../../test/fakeRouter';
 import { renderApp } from '../../../test/renderApp';
@@ -233,6 +233,28 @@ describe('Tailscale', () => {
     const link = await within(card).findByRole('link', { name: 'Sign in to Tailscale' }, { timeout: 8000 });
     expect(link.getAttribute('href')).toBe(tsRec.authUrl.AuthURL);
     expect(router.calls.filter((c) => c.object === 'netui.tailscale' && c.method === 'login')).toHaveLength(1);
+  });
+
+  it('the master switch stops Tailscale and starts it again', async () => {
+    let on = true;
+    router.overrides.push((c) => {
+      if (c.object !== 'netui.tailscale') return undefined;
+      if (c.method === 'service') return (on = !!(c.args as { on: boolean }).on), { result: true };
+      return on
+        ? { installed: true, enabled: true, status: tsRec.needsLogin, prefs: tsRec.prefs }
+        : { installed: true, enabled: false, status: null, error: 'failed to connect to local tailscaled' };
+    });
+    renderApp('#/settings/vpn');
+    const card = (await screen.findByRole('heading', { name: /^Tailscale/ })).closest('section')!;
+    fireEvent.click(await within(card).findByRole('switch', { name: 'Tailscale on' }));
+    expect(await within(card).findByText(/Tailscale is off/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole('switch', { name: 'Tailscale on' }));
+    await waitFor(() => expect(within(card).queryByText(/Tailscale is off/)).toBeNull());
+    expect((within(card).getByRole('switch', { name: 'Tailscale on' }) as HTMLInputElement).checked).toBe(true);
+    expect(router.calls.filter((c) => c.object === 'netui.tailscale' && c.method === 'service').map((c) => c.args)).toEqual([
+      { on: false },
+      { on: true },
+    ]);
   });
 
   it('turns masquerading off while sharing stays on', async () => {

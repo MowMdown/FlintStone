@@ -116,6 +116,8 @@ const methods = {
 			const p = run(`${CLI} debug prefs`);
 			return {
 				installed: true,
+				// Started at boot: the master switch.
+				enabled: system('/etc/init.d/tailscale enabled') == 0,
 				status: s.code == 0 ? parse(s.out) : null,
 				prefs: p.code == 0 ? public_prefs(parse(p.out)) : null,
 				error: s.code == 0 ? null : s.out,
@@ -138,6 +140,20 @@ const methods = {
 			system('/etc/init.d/tailscale enable; /etc/init.d/tailscale start');
 			writefile(`${DIR}/login.sh`, LOGIN);
 			system(`/bin/sh ${DIR}/login.sh </dev/null >${DIR}/login.log 2>&1 &`);
+			return { result: true };
+		}
+	},
+
+	// The master switch: on starts the daemon at boot and (re)starts it now,
+	// which also clears a daemon stuck since boot; off stops it for good.
+	service: {
+		args: { on: false },
+		call: function(req) {
+			if (!access(CLI))
+				return { error: 'tailscale is not installed' };
+			system(req.args.on
+				? '/etc/init.d/tailscale enable; /etc/init.d/tailscale restart'
+				: '/etc/init.d/tailscale stop; /etc/init.d/tailscale disable');
 			return { result: true };
 		}
 	},

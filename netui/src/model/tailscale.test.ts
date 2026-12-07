@@ -43,6 +43,11 @@ describe('normalizeTailscale (recorded, never signed in)', () => {
     ).toBe('daemon-down');
   });
 
+  it('is off when the master switch stopped it, not when it stopped by itself', () => {
+    expect(normalizeTailscale({ installed: true, enabled: false, status: null })?.state).toBe('off');
+    expect(normalizeTailscale({ installed: true, enabled: true, status: null })?.state).toBe('daemon-down');
+  });
+
   it('reads a running node, its peers and what it advertises', () => {
     // The recorded shape with the fields a signed-in daemon fills in.
     const running = {
