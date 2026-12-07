@@ -502,9 +502,16 @@ async function readOnly(sid: string): Promise<boolean> {
   }
 }
 
+/**
+ * FlintStone: idle time before rpcd drops a session, in seconds (rpcd's
+ * default is 300). Any call resets it; background tabs stop polling, so 5
+ * minutes away was enough to be signed out. One hour, like LuCI.
+ */
+const SESSION_IDLE_S = 3600;
+
 export async function login(username: string, password: string): Promise<Session> {
   const raw = await post(
-    makeRequest(NULL_SESSION, 'session', 'login', { username, password }),
+    makeRequest(NULL_SESSION, 'session', 'login', { username, password, timeout: SESSION_IDLE_S }),
     DEFAULT_TIMEOUT_MS,
   );
   const r = decode(raw as RpcResponse, 'session', 'login');

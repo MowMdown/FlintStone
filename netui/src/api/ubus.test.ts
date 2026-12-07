@@ -80,7 +80,7 @@ describe('login', () => {
     const fetchMock = mockRouter(([sid, obj, method, args]) => {
       if (method === 'access') return [0, { access: true }];
       expect([sid, obj, method]).toEqual([NULL_SESSION, 'session', 'login']);
-      expect(args).toEqual({ username: 'netui', password: 'pw' });
+      expect(args).toEqual({ username: 'netui', password: 'pw', timeout: 3600 });
       return [0, { ubus_rpc_session: SID, timeout: 300, expires: 299 }];
     });
 
