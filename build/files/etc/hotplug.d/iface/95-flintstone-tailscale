@@ -5,7 +5,13 @@
 # A working or signed-out Tailscale is left alone.
 
 [ "$ACTION" = ifup ] || exit 0
-case "$INTERFACE" in loopback|lan*|tailscale*) exit 0 ;; esac
+# Only a WAN: an interface in the firewall's wan zone (wan, wanb, tethering,
+# repeater), not the LAN, guest, IoT or VPN networks.
+wan=
+for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p"); do
+	for n in $(uci -q get "firewall.$z.network"); do [ "$n" = "$INTERFACE" ] && wan=1; done
+done
+[ -n "$wan" ] || exit 0
 [ -x /usr/sbin/tailscale ] || exit 0
 /etc/init.d/tailscale enabled || exit 0
 
