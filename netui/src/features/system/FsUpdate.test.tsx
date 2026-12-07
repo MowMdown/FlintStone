@@ -28,9 +28,30 @@ describe('FlintStone firmware updates', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install and Restart' }));
     await waitFor(() => expect(updateCalls('install')).toHaveLength(1));
+    expect(updateCalls('install')[0]!.args).toEqual({ fresh: false });
     // The update screen takes over, with the download's progress.
     const screenEl = await screen.findByRole('alertdialog', { name: 'Updating' });
     expect(within(screenEl).getByText('Download').closest('li')!.getAttribute('aria-current')).toBe('step');
+  });
+
+  it('keeps settings unless unticked; a fresh install says where the router comes back', async () => {
+    seedImages(router);
+    seedUpdate(router, { latest: { tag: 'flint2-25.12.6-20261206-080000', size: 31_000_000, newer: true, checked: 1 } });
+    renderApp('#/settings/system');
+    const card = await firmwareCard();
+    fireEvent.click(await within(card).findByRole('button', { name: 'Install Update' }));
+    const dialog = await screen.findByRole('dialog');
+    const keep = within(dialog).getByRole('checkbox', { name: 'Keep settings' }) as HTMLInputElement;
+    expect(keep.checked).toBe(true);
+    fireEvent.click(keep);
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/everything is erased.*comes back at 10\.0\.0\.1/s);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Erase and Install' }));
+    await waitFor(() => expect(updateCalls('install')).toHaveLength(1));
+    expect(updateCalls('install')[0]!.args).toEqual({ fresh: true });
+    // Once the router installs, this page cannot follow it to its new address.
+    seedUpdate(router, { state: 'installing', latest: { tag: 'flint2-25.12.6-20261206-080000', size: 31_000_000, newer: true, checked: 1 } });
+    const done = await screen.findByRole('alertdialog', { name: 'Fresh install' }, { timeout: 5000 });
+    expect(within(done).getByRole('link').getAttribute('href')).toBe('http://10.0.0.1/');
   });
 
   it('shows the download progress, then the check, on the update screen', async () => {

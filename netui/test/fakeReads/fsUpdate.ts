@@ -15,7 +15,7 @@ const states = new WeakMap<FakeRouter, State>();
 
 export function seedUpdate(r: FakeRouter, s: Partial<UpdateStatus> = {}, next: Partial<LatestBuild> = {}): void {
   states.set(r, {
-    status: { tag: 'flint2-25.12.6-20261205-120000', target: 'flint2', repo: 'me/FlintStone', latest: null, state: 'idle', error: null, ...s },
+    status: { tag: 'flint2-25.12.6-20261205-120000', target: 'flint2', repo: 'me/FlintStone', lan: '10.0.0.1', latest: null, state: 'idle', error: null, ...s },
     next: { tag: 'flint2-25.12.6-20261206-080000', name: 'FlintStone flint2', image: 'x-sysupgrade.bin', size: 31_000_000, newer: true, checked: 1_796_500_000, ...next },
   });
 }

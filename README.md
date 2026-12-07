@@ -61,13 +61,12 @@ run it with your settings to get firmware. See [docker/README.md](docker/README.
 
 ## First sign-in
 
-A build without WIFI_SSID (every published one) comes up with an open WiFi
-network, `FlintStone-Setup-XXXX` (the end of the router's MAC address). Join
-it and open http://10.0.0.1/ (your LAN_IP): netui's setup sets your WiFi,
-internet, time zone and router password. Join your new WiFi, click Finish
-Setup, and the setup network turns off (also at the next boot once setup is
-done). Until then anyone in range can set the router up: do it soon after
-flashing.
+A new (or fresh) install comes up with a setup WiFi network on both bands,
+`FlintStone-XXXX` (the end of the router's MAC address), with the WiFi
+password printed on the router's label. Join it and open http://10.0.0.1/
+(your LAN_IP): netui's setup sets your WiFi, internet, time zone and router
+password. Join your new WiFi, click Finish Setup, and the setup network turns
+off (also at the next boot once setup is done).
 
 With `ROUTER_PASSWORD` set at build time, sign in to netui as `netui` with it.
 Without it, the first sign-in is `netui` / `netui`; the setup wizard replaces it.

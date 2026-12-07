@@ -51,9 +51,8 @@ services:
       ZONENAME: "America/New_York"     # name shown in netui
 
       # --- WiFi --------------------------------------------------------------
-      # Empty WIFI_SSID: WiFi stays off (OpenWrt's default); set it up in netui.
-      WIFI_SSID: ""
-      WIFI_KEY: "${WIFI_KEY:-}"        # 8-63 characters, WPA2/WPA3
+      # WiFi starts as FlintStone-XXXX with the label's password (both bands);
+      # netui's setup sets yours.
       COUNTRY: "US"
 
       # --- Packages ----------------------------------------------------------
@@ -70,7 +69,7 @@ services:
       # --- Updates over GitHub ----------------------------------------------
       # Publish this build as a release in your (public) repo; routers with a
       # build that names the repo find it in System › Firmware. A public build
-      # must not contain passwords: leave ROUTER_PASSWORD and WIFI_KEY empty
+      # must not contain passwords: leave ROUTER_PASSWORD empty
       # (updates keep the router's settings). GITHUB_TOKEN: `gh auth token`
       # on the command line, or in .env. Empty PUBLISH_REPO: build only.
       PUBLISH_REPO: "MowMdown/FlintStone"

@@ -10,7 +10,6 @@ docker run --rm \
   -v /mnt/user/appdata/flintstone/out:/out \
   -v /mnt/user/appdata/flintstone/cache:/cache \
   -e ROUTER_PASSWORD='choose-a-password' \
-  -e WIFI_SSID='Home' -e WIFI_KEY='wifi-password' \
   -e TIMEZONE='EST5EDT,M3.2.0,M11.1.0' -e ZONENAME='America/New_York' \
   ghcr.io/<owner>/flintstone-builder:latest
 ```
@@ -31,8 +30,7 @@ All settings are optional; `--help` lists them:
 | `DHCP_START` | `100` | first address handed out, counted from the network start (`257` = x.x.1.1 in a /16) |
 | `DHCP_LIMIT` | `150` | how many addresses are handed out |
 | `TIMEZONE` / `ZONENAME` | UTC | POSIX time zone / its name |
-| `WIFI_SSID` / `WIFI_KEY` | WiFi off | turns WiFi on, both bands, WPA2/WPA3 |
-| `COUNTRY` | `US` | WiFi country code |
+| `COUNTRY` | `US` | WiFi country code. WiFi itself starts as `FlintStone-XXXX` with the label's password, for netui's setup |
 | `EXTRA_PACKAGES` | | more packages, space separated; `-name` removes one |
 | `AGH_VERSION` | latest | AdGuard Home release, e.g. `v1.0.1` |
 | `TAILSCALE_TRACK` | `stable` | or `unstable` |
@@ -47,8 +45,8 @@ firmware upgrades. With `ROUTER_PASSWORD` set, AdGuard Home is ready as the
 network's DNS (user `admin`, same password) at `http://<router>:3000/`;
 without it, its setup wizard runs there.
 
-Your settings are baked into the firmware (passwords only as hashes, the WiFi
-password as is), so keep the firmware file to yourself.
+Your settings are baked into the firmware (passwords only as hashes), so keep
+a firmware file built with ROUTER_PASSWORD to yourself.
 
 ## On GitHub (no Docker needed)
 

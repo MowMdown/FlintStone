@@ -134,13 +134,14 @@ export async function uploadImage(file: Blob): Promise<ImageCheck> {
 /**
  * Start flashing. sysupgrade does not return before the system goes down:
  * rpcd answers TIMEOUT (seen on the DL-WRX36) or the connection drops.
+ * fresh: erase everything (sysupgrade -n) instead of keeping settings.
  */
-export async function flashImage(): Promise<void> {
+export async function flashImage(fresh = false): Promise<void> {
   try {
     const r = await call<{ code?: number; stderr?: string }>(
       'file',
       'exec',
-      { command: '/sbin/sysupgrade', params: [IMAGE_PATH] },
+      { command: '/sbin/sysupgrade', params: fresh ? ['-n', IMAGE_PATH] : [IMAGE_PATH] },
       { permissionDeniedIsAuth: false, timeoutMs: 20_000, deferExpiry: true },
     );
     if (r?.code) throw new Error(`The router refused the image: ${r.stderr?.trim() || `exit ${r.code}`}`);

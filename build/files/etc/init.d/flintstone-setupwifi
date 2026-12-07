@@ -1,24 +1,26 @@
 #!/bin/sh /etc/rc.common
-# The open FlintStone-Setup network (wireless.fs_setup, fresh installs without
-# a WiFi name) is only for the first setup. netui's Finish removes it; if
-# setup was done without Finish, remove it at boot: root has a password and
-# another WiFi network is on.
+# The FlintStone-XXXX setup networks (wireless.fs_setup_<radio>, made by
+# uci-defaults/94-flintstone-wifi; fs_setup from older builds) are only for
+# the first setup. netui's Finish removes them; if setup was done without
+# Finish, remove them at boot: root has a password and another WiFi network
+# is on.
 
 START=98
 
 start() {
-	uci -q get wireless.fs_setup >/dev/null || return 0
+	setup=$(uci -q show wireless | sed -n 's/^wireless\.\(fs_setup[^.=]*\)=wifi-iface$/\1/p')
+	[ -n "$setup" ] || return 0
 	[ -n "$(awk -F: '$1 == "root" {print $2}' /etc/shadow)" ] || return 0
 	other=
 	for i in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
-		[ "$i" != fs_setup ] || continue
+		case "$i" in fs_setup*) continue ;; esac
 		[ "$(uci -q get wireless.$i.mode)" = ap ] || continue
 		[ "$(uci -q get wireless.$i.disabled)" = 1 ] && continue
 		[ "$(uci -q get wireless.$i.encryption)" = none ] && continue
 		other=$i
 	done
 	[ -n "$other" ] || return 0
-	uci delete wireless.fs_setup
+	for i in $setup; do uci delete "wireless.$i"; done
 	uci commit wireless
 	logger -t flintstone "setup done: removed the setup WiFi"
 	wifi reload

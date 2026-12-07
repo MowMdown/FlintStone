@@ -6,6 +6,7 @@ import { formatBytes } from '../../lib/format';
 import { Modal } from '../../components/overlay';
 import { Banner, Button, Detail, Spinner } from '../../components/ui';
 import { BusyOverlay, PHASE_TEXT } from './BusyOverlay';
+import { FreshInstallScreen, KeepSettings } from './KeepSettings';
 import { rebootDeps, waitForRestart, type RebootPhase } from './reboot';
 
 /** Flashing writes the image before the restart: allow far longer than a plain restart. */
@@ -16,7 +17,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /**
  * Install a firmware image file by hand, for when the online update cannot
  * help (no internet, a model the build service does not cover, a specific
- * version). Settings are kept.
+ * version). Settings are kept unless the user unticks Keep settings.
  */
 export function FirmwareUpload({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -26,6 +27,8 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<'flashing' | RebootPhase | 'timeout' | null>(null);
+  const [keep, setKeep] = useState(true);
+  const [fresh, setFresh] = useState(false);
 
   const choose = async (f: File | undefined) => {
     if (!f) return;
@@ -48,6 +51,12 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
     setPhase('flashing');
     onlineManager.setOnline(false);
     try {
+      if (!keep) {
+        // The router comes back at another address: nothing to wait for here.
+        await flashImage(true);
+        setPhase(null);
+        return setFresh(true);
+      }
       await flashImage();
       const r = await waitForRestart(rebootDeps, (p) => setPhase(p === 'stopping' ? 'flashing' : p), FLASH_WAIT_MS);
       if (r === 'timeout') return setPhase('timeout');
@@ -62,6 +71,7 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
     }
   };
 
+  if (fresh) return <FreshInstallScreen />;
   if (phase) {
     return (
       <BusyOverlay label="Installing firmware" title="Installing firmware…" timedOut={phase === 'timeout'}>
@@ -81,7 +91,7 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="danger" disabled={!ok || busy} onClick={() => void install()}>
-            Install and Restart
+            {keep ? 'Install and Restart' : 'Erase and Install'}
           </Button>
         </>
       }
@@ -98,7 +108,7 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
           >
             firmware-selector.openwrt.org
           </a>
-          . Your settings are kept.
+          .
         </p>
         <div class="flex items-center gap-3">
           <Button disabled={busy} onClick={() => input.current?.click()}>
@@ -141,6 +151,7 @@ export function FirmwareUpload({ onClose }: { onClose: () => void }) {
             )}
           </>
         )}
+        {ok && <KeepSettings keep={keep} onChange={setKeep} />}
         {error && (
           <Banner tone="bad" role="alert">
             {error}

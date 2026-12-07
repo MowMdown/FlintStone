@@ -8,6 +8,7 @@ import { getSession } from '../../api/ubus';
 import { Modal } from '../../components/overlay';
 import { Banner, Button, Detail } from '../../components/ui';
 import { rebootDeps, waitForRestart, type RebootPhase } from './reboot';
+import { FreshInstallScreen, KeepSettings } from './KeepSettings';
 import { UpdateScreen, updateStep } from './UpdateScreen';
 
 /** Download, flash and first boot. */
@@ -26,6 +27,9 @@ export function FlintStoneFirmware({ release }: { release: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [keep, setKeep] = useState(true);
+  /** A fresh install was started: the router comes back at another address. */
+  const [fresh, setFresh] = useState(false);
   const [flashing, setFlashing] = useState<null | 'waiting' | 'timeout'>(null);
   const [phase, setPhase] = useState<RebootPhase | null>(null);
   // What the screen last showed, so it holds once the router stops answering.
@@ -39,13 +43,13 @@ export function FlintStoneFirmware({ release }: { release: string }) {
 
   // Once the image is checked and flashing starts, wait for the router to come back.
   useEffect(() => {
-    if (u?.state !== 'installing' || flashing) return;
+    if (u?.state !== 'installing' || flashing || fresh) return;
     setFlashing('waiting');
     void waitForRestart(rebootDeps, setPhase, UPDATE_WAIT_MS).then((r) => {
       if (r === 'timeout') setFlashing('timeout');
       else location.reload();
     });
-  }, [u?.state, flashing]);
+  }, [u?.state, flashing, fresh]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -98,7 +102,7 @@ export function FlintStoneFirmware({ release }: { release: string }) {
                 Check for Updates
               </Button>
               {newer && (
-                <Button variant="primary" disabled={busy || downloading} onClick={() => setAsking(true)}>
+                <Button variant="primary" disabled={busy || downloading} onClick={() => (setKeep(true), setAsking(true))}>
                   Install Update
                 </Button>
               )}
@@ -115,16 +119,17 @@ export function FlintStoneFirmware({ release }: { release: string }) {
             <>
               <Button onClick={() => setAsking(false)}>Cancel</Button>
               <Button
-                variant="primary"
+                variant={keep ? 'primary' : 'danger'}
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    await install();
+                    await install(!keep);
+                    setFresh(!keep);
                     setAsking(false);
                   })
                 }
               >
-                Install and Restart
+                {keep ? 'Install and Restart' : 'Erase and Install'}
               </Button>
             </>
           }
@@ -134,14 +139,18 @@ export function FlintStoneFirmware({ release }: { release: string }) {
               The router downloads the build from {buildTime(newer.tag) ?? newer.tag}, checks it, installs it and restarts
               (a few minutes, the internet drops meanwhile).
             </p>
-            <p class="text-muted">
-              Settings and added packages are kept. The build running now is kept for rollback, and the update rolls back by
-              itself unless you keep it within 15 minutes.
-            </p>
+            {keep && (
+              <p class="text-muted">
+                Settings and added packages are kept. The build running now is kept for rollback, and the update rolls back
+                by itself unless you keep it within 15 minutes.
+              </p>
+            )}
+            <KeepSettings keep={keep} onChange={setKeep} />
           </div>
         </Modal>
       )}
-      {(flashing || starting || updating(u?.state)) && (
+      {fresh && u?.state === 'installing' && <FreshInstallScreen />}
+      {!(fresh && u?.state === 'installing') && (flashing || starting || updating(u?.state)) && (
         <UpdateScreen
           step={updateStep(flashing ? 'installing' : starting ? 'downloading' : u?.state, phase)}
           downloaded={u?.downloaded}

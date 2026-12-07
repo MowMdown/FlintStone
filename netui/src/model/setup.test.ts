@@ -82,5 +82,21 @@ describe('first-run setup', () => {
     expect(r.current('wireless')![SETUP_IFACE]).toBeUndefined();
     expect(removeSetupWifiOps(freshWifi())).toEqual([]);
   });
+
+  it('FlintStone: ignores the label-password setup networks on every radio, and Finish removes them all', () => {
+    const w = freshWifi();
+    const radios = Object.values(w).filter((x) => x['.type'] === 'wifi-device').map((x) => x['.name']);
+    for (const radio of radios) {
+      const name = `fs_setup_${radio}`;
+      w[name] = { '.name': name, '.type': 'wifi-iface', '.anonymous': false, '.index': 99, device: radio, mode: 'ap', network: 'lan', ssid: 'FlintStone-A1B2', encryption: 'sae-mixed', key: 'TESTKEY123' } as never;
+    }
+    expect(isFreshWifi(w)).toBe(true);
+    expect(setupNetwork(w)).toBe('FlintStone-A1B2');
+    const ops = setupWifiOps({ ssid: 'Home', password: 'correct horse', country: 'US' }, w);
+    expect(ops.some((o) => 'section' in o && o.section.startsWith('fs_setup'))).toBe(false);
+    const r = new FakeRouter({ wireless: w });
+    stageOn(r, removeSetupWifiOps(w));
+    expect(Object.keys(r.current('wireless')!).filter((n) => n.startsWith('fs_setup'))).toEqual([]);
+  });
 });
 

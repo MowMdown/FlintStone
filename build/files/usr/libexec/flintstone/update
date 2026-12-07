@@ -7,8 +7,12 @@
 #   update install   download it, check its sha256, install it with
 #                    sysupgrade, keeping settings (the upgrade hook stores the
 #                    image for rollback). Run detached: the router restarts.
-#   update status    JSON: this build, the last check, what install is doing
-#                    (downloading, verifying, installing) and bytes downloaded
+#   update install fresh   the same, erasing everything instead (sysupgrade
+#                    -n): settings, add-ons and rollback; the router comes
+#                    back as a new install at its build's LAN address
+#   update status    JSON: this build (and its fresh-install address), the last
+#                    check, what install is doing (downloading, verifying,
+#                    installing) and bytes downloaded
 
 BUILD=${FLINTSTONE_BUILD:-/etc/flintstone_build}
 T=${FLINTSTONE_TMP:-/tmp}/flintstone-update
@@ -19,6 +23,9 @@ field() { sed -n "s/^$1=//p" "$BUILD" 2>/dev/null | head -n1; }
 TAG=$(field TAG)
 TARGET=$(field TARGET)
 REPO=$(field REPO)
+# Where a fresh install of this build comes up (older builds: OpenWrt's default).
+LAN=$(field LAN)
+LAN=${LAN:-192.168.1.1}
 clean() { printf '%s' "$1" | tr -d '"\\\000-\037'; }
 stamp() { printf '%s' "$1" | sed -n 's/.*-\([0-9]\{8\}-[0-9]\{6\}\)$/\1/p'; }
 state() { mkdir -p "$T"; printf '%s' "$1" >"$T/state"; }
@@ -90,7 +97,7 @@ install() {
 	"$SYSUPGRADE" -T "$T/image" >/dev/null 2>&1 || { rm -f "$T/image"; fail "this image is not for this router: not installed"; }
 	state installing
 	logger -t flintstone-update "installing $(jsonfilter -i "$T/latest.json" -e '@.tag')" 2>/dev/null
-	"$SYSUPGRADE" "$T/image"
+	if [ "$1" = fresh ]; then "$SYSUPGRADE" -n "$T/image"; else "$SYSUPGRADE" "$T/image"; fi
 }
 
 status() {
@@ -102,13 +109,13 @@ status() {
 	# Bytes downloaded so far, for the progress bar (the size is in latest).
 	got=0
 	[ "$s" = downloading ] && [ -f "$T/image" ] && got=$(ls -l "$T/image" | awk '{print $5}')
-	printf '{"tag":"%s","target":"%s","repo":"%s","latest":%s,"state":"%s","error":%s,"downloaded":%s}\n' \
-		"$(clean "$TAG")" "$(clean "$TARGET")" "$(clean "$REPO")" "${latest:-null}" "${s:-idle}" "$err" "${got:-0}"
+	printf '{"tag":"%s","target":"%s","repo":"%s","lan":"%s","latest":%s,"state":"%s","error":%s,"downloaded":%s}\n' \
+		"$(clean "$TAG")" "$(clean "$TARGET")" "$(clean "$REPO")" "$(clean "$LAN")" "${latest:-null}" "${s:-idle}" "$err" "${got:-0}"
 }
 
 case "$1" in
 check) check ;;
-install) install ;;
+install) install "$2" ;;
 status) status ;;
-*) echo "usage: update check|install|status" >&2; exit 2 ;;
+*) echo "usage: update check|install [fresh]|status" >&2; exit 2 ;;
 esac

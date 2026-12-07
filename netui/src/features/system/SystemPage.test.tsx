@@ -107,6 +107,19 @@ describe('firmware file', () => {
     expect(router.writes()).toHaveLength(0);
   });
 
+  it('installs fresh when Keep settings is unticked, and says where the router comes back', async () => {
+    router.overrides.push((c) => (c.object === 'file' ? new UbusError(UbusStatus.TIMEOUT, 'file', 'exec') : undefined));
+    const dialog = await upload(fwRecorded.valid);
+    await within(dialog).findByText(/made for this model/);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Keep settings' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Erase and Install' }));
+    const done = await screen.findByRole('alertdialog', { name: 'Fresh install' });
+    expect(within(done).getByRole('link').getAttribute('href')).toBe('http://192.168.1.1/');
+    expect(router.calls.filter((c) => c.object === 'file')).toEqual([
+      { object: 'file', method: 'exec', args: { command: '/sbin/sysupgrade', params: ['-n', '/tmp/firmware.bin'] } },
+    ]);
+  });
+
   it('will not install an image for another model', async () => {
     const dialog = await upload(fwRecorded.truncated);
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(/different model/);

@@ -1,0 +1,62 @@
+#!/bin/sh
+# FlintStone: WiFi on from the first boot of a new (or fresh) install, so the
+# router can be set up without a cable. A setup network on every radio,
+# wireless.fs_setup_<radio>:
+#   name      FlintStone-XXXX (the last 4 characters of the LAN MAC)
+#   security  WPA2/WPA3 (sae-mixed)
+#   password  the one on the label: GL.iNet's factory partition, offset 0x40
+#             (10 characters A-Z 0-9); "flintstone" if it is not there
+#   country   COUNTRY from /etc/flintstone_build (the builder's), else US
+# OpenWrt's own networks (default_radioN: "OpenWrt", open, off) stay off for
+# netui's setup to name. Its Finish removes the setup networks, and so does
+# the next boot once setup is done (init.d/flintstone-setupwifi).
+# Runs after every install and upgrade: only WiFi still as OpenWrt made it
+# gets the setup networks.
+
+# The radios may not be in the config yet (wifi config runs from hotplug too).
+/sbin/wifi config >/dev/null 2>&1
+
+label_key() {
+	local d key
+	for d in /sys/class/block/*; do
+		grep -qx 'PARTNAME=factory' "$d/uevent" 2>/dev/null || continue
+		key=$(dd if="/dev/${d##*/}" bs=1 skip=64 count=10 2>/dev/null)
+		echo "$key" | grep -qx '[A-Z0-9]\{10\}' && echo "$key"
+		return
+	done
+}
+
+# Fresh WiFi only: every network OpenWrt's placeholder, none of ours.
+ifaces=$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p')
+for i in $ifaces; do
+	case "$i" in fs_setup*) exit 0 ;; esac
+	[ "$(uci -q get "wireless.$i.ssid")" = OpenWrt ] || exit 0
+	[ "$(uci -q get "wireless.$i.encryption")" = none ] || exit 0
+done
+
+mac=$(cat /sys/class/net/eth0/address 2>/dev/null | tr -d ':' | tr 'a-f' 'A-F')
+ssid="FlintStone-$(echo "$mac" | tail -c 5)"
+[ "$ssid" = "FlintStone-" ] && ssid=FlintStone
+key=$(label_key)
+[ -n "$key" ] || key=flintstone
+country=$(sed -n 's/^COUNTRY=//p' /etc/flintstone_build 2>/dev/null | head -n1)
+[ -n "$country" ] || country=US
+
+# OpenWrt's networks stay off once their radio is on.
+for i in $ifaces; do uci set "wireless.$i.disabled=1"; done
+changed=
+for radio in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+	s="fs_setup_$radio"
+	uci set "wireless.$s=wifi-iface"
+	uci set "wireless.$s.device=$radio"
+	uci set "wireless.$s.mode=ap"
+	uci set "wireless.$s.network=lan"
+	uci set "wireless.$s.ssid=$ssid"
+	uci set "wireless.$s.encryption=sae-mixed"
+	uci set "wireless.$s.key=$key"
+	uci set "wireless.$radio.country=$country"
+	uci -q delete "wireless.$radio.disabled"
+	changed=1
+done
+[ -n "$changed" ] && uci commit wireless
+exit 0

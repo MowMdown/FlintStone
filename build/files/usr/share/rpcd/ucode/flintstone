@@ -272,8 +272,10 @@ return {
 		status: { call: () => update_json('status') },
 		check: { call: () => update_json('check') },
 		install: {
-			call: function() {
-				system(`${UPDATE} install </dev/null >/dev/null 2>&1 &`);
+			// fresh: erase everything (sysupgrade -n) instead of keeping settings.
+			args: { fresh: false },
+			call: function(req) {
+				system(`${UPDATE} install${req.args.fresh ? ' fresh' : ''} </dev/null >/dev/null 2>&1 &`);
 				return { result: true };
 			}
 		},

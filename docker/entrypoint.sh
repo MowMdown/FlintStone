@@ -17,16 +17,16 @@
 #   DHCP_LIMIT       how many addresses are handed out (dhcp.lan.limit; default 150)
 #   TIMEZONE         e.g. "EST5EDT,M3.2.0,M11.1.0" (POSIX TZ) (default UTC)
 #   ZONENAME         e.g. America/New_York, shown in netui (optional)
-#   WIFI_SSID        WiFi name on both bands; turns WiFi on (default: off, stock)
-#   WIFI_KEY         WiFi password, 8-63 characters (WPA2/WPA3)
-#   COUNTRY          WiFi country code, e.g. US (default US when WIFI_SSID is set)
+#   COUNTRY          WiFi country code, e.g. US (default US). WiFi itself is
+#                    set at first boot by uci-defaults/94-flintstone-wifi:
+#                    FlintStone-XXXX with the password on the router's label
 #   EXTRA_PACKAGES   more packages, space separated; "-name" removes one
 #   AGH_VERSION      AdGuard Home release, e.g. v1.0.1 (default: latest)
 #   TAILSCALE_TRACK  stable (default) or unstable
 #   PUBLISH_REPO     owner/repo: publish the build as a GitHub release there, for
 #                    routers to update from (netui › System › Firmware).
 #                    Releases are public in a public repo, so a published
-#                    build may not contain ROUTER_PASSWORD or WIFI_KEY.
+#                    build may not contain ROUTER_PASSWORD.
 #   GITHUB_TOKEN     token that can create releases in PUBLISH_REPO (not baked
 #                    into the image)
 #   UPDATE_REPO      owner/repo the router checks for updates (default:
@@ -61,8 +61,8 @@ DL=https://downloads.openwrt.org
 if [ -n "${PUBLISH_REPO:-}" ]; then
 	[[ "$PUBLISH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "PUBLISH_REPO=$PUBLISH_REPO: write it as owner/repo"
 	[ -n "${GITHUB_TOKEN:-}" ] || die "PUBLISH_REPO needs GITHUB_TOKEN (a token that can create releases)"
-	[ -z "${ROUTER_PASSWORD:-}" ] && [ -z "${WIFI_KEY:-}" ] ||
-		die "published builds are public: leave ROUTER_PASSWORD and WIFI_KEY out (updates keep the router's settings)"
+	[ -z "${ROUTER_PASSWORD:-}" ] ||
+		die "published builds are public: leave ROUTER_PASSWORD out (updates keep the router's settings)"
 fi
 # LAN_IP: a private address for the router, with an optional size (/8-/30),
 # that is not the network's first or last address. Sets lan_addr, lan_mask.
@@ -88,11 +88,10 @@ check_lan() {
 
 # Settings are checked before anything is downloaded.
 [ -z "${LAN_IP:-}" ] || check_lan "$LAN_IP"
-if [ -n "${WIFI_SSID:-}" ]; then
-	key="${WIFI_KEY:-}"
-	[ "${#key}" -ge 8 ] && [ "${#key}" -le 63 ] ||
-		die "WIFI_SSID is set, so WIFI_KEY must be 8-63 characters (or leave WIFI_SSID empty and set WiFi up in netui)"
+if [ -n "${WIFI_SSID:-}${WIFI_KEY:-}" ]; then
+	say "ignoring WIFI_SSID/WIFI_KEY: WiFi starts as FlintStone-XXXX with the label's password; set yours in netui's setup"
 fi
+[[ "${COUNTRY:-US}" =~ ^[A-Z]{2}$ ]] || die "COUNTRY=$COUNTRY: use a two-letter code like US"
 for v in DHCP_START DHCP_LIMIT; do
 	[ -z "${!v:-}" ] || [[ "${!v}" =~ ^[1-9][0-9]{0,7}$ ]] || die "$v=${!v} must be a whole number"
 done
@@ -233,6 +232,10 @@ BUILD_TAG="$TARGET_NAME-$OPENWRT-$(date -u +%Y%m%d-%H%M%S)"
 	echo "TARGET=$TARGET_NAME"
 	echo "OPENWRT=$OPENWRT"
 	echo "REPO=$UPDATE_REPO"
+	# The LAN address a new (or fresh) install comes up at, for netui's
+	# fresh-install note, and the WiFi country for 94-flintstone-wifi.
+	if [ -n "${LAN_IP:-}" ]; then check_lan "$LAN_IP"; echo "LAN=$lan_addr"; else echo "LAN=192.168.1.1"; fi
+	echo "COUNTRY=${COUNTRY:-US}"
 } >"$files/etc/flintstone_build"
 settings="$files/etc/uci-defaults/91-flintstone-settings"
 {
@@ -256,47 +259,6 @@ settings="$files/etc/uci-defaults/91-flintstone-settings"
 	if [ -n "${DHCP_START:-}" ]; then echo "uci set dhcp.lan.start=$DHCP_START"; fi
 	if [ -n "${DHCP_LIMIT:-}" ]; then echo "uci set dhcp.lan.limit=$DHCP_LIMIT"; fi
 	if [ -n "${DHCP_START:-}${DHCP_LIMIT:-}" ]; then echo 'uci commit dhcp'; fi
-	if [ -n "${WIFI_SSID:-}" ]; then
-		key="${WIFI_KEY:-}"
-		[ "${#key}" -ge 8 ] && [ "${#key}" -le 63 ] || die "WIFI_KEY must be 8-63 characters"
-		cat <<WIFI
-for r in \$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
-	uci set wireless.\$r.disabled=0
-	uci set wireless.\$r.country=$(q "${COUNTRY:-US}")
-done
-for i in \$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
-	[ "\$(uci -q get wireless.\$i.mode)" = ap ] || continue
-	uci set wireless.\$i.ssid=$(q "$WIFI_SSID")
-	uci set wireless.\$i.encryption='sae-mixed'
-	uci set wireless.\$i.key=$(q "$WIFI_KEY")
-	uci set wireless.\$i.disabled=0
-done
-uci commit wireless
-WIFI
-	else
-		# No WiFi in the build: an open setup network until netui's setup is
-		# done (it then removes wireless.fs_setup; so does the next boot).
-		cat <<SETUP
-[ -s /etc/config/wireless ] || wifi config >/dev/null 2>&1
-radio=
-for r in \$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device\$/\1/p'); do
-	[ -n "\$radio" ] || radio=\$r
-	[ "\$(uci -q get wireless.\$r.band)" = 2g ] && { radio=\$r; break; }
-done
-if [ -n "\$radio" ]; then
-	mac=\$(cat /sys/class/net/eth0/address 2>/dev/null | tr -d ':' | tr a-f A-F)
-	uci set wireless.\$radio.disabled=0
-	uci set wireless.\$radio.country=$(q "${COUNTRY:-US}")
-	uci set wireless.fs_setup=wifi-iface
-	uci set wireless.fs_setup.device=\$radio
-	uci set wireless.fs_setup.mode=ap
-	uci set wireless.fs_setup.network=lan
-	uci set wireless.fs_setup.ssid="FlintStone-Setup-\${mac#????????}"
-	uci set wireless.fs_setup.encryption=none
-	uci commit wireless
-fi
-SETUP
-	fi
 	user="${NETUI_USER:-netui}"
 	[[ "$user" =~ ^[a-z0-9_]+$ ]] && [ "$user" != root ] || die "NETUI_USER must be lowercase letters, digits or _ (not root)"
 	if [ -n "${ROUTER_PASSWORD:-}" ]; then

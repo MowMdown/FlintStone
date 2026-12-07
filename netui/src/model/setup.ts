@@ -11,16 +11,19 @@ import type { Timezone } from './system';
 import { isPlaceholderIface } from './wifi';
 
 /**
- * FlintStone: a fresh install without a WiFi name in its build broadcasts an
- * open "FlintStone-Setup-XXXX" network (this section) so setup works over
- * WiFi. The wizard leaves it alone until the new WiFi is joined; Finish (or
- * the next boot after setup) removes it.
+ * FlintStone: a fresh install broadcasts "FlintStone-XXXX" with the password
+ * on the router's label (fs_setup_<radio>, from uci-defaults/94-flintstone-wifi;
+ * older builds made one open fs_setup) so setup works over WiFi. The wizard
+ * leaves them alone until the new WiFi is joined; Finish (or the next boot
+ * after setup) removes them.
  */
 export const SETUP_IFACE = 'fs_setup';
+export const isSetupIface = (name: string) => name === SETUP_IFACE || name.startsWith(`${SETUP_IFACE}_`);
+const setupIfaces = (wireless: UciConfig) => sectionsOfType(wireless, 'wifi-iface').filter((s) => isSetupIface(s['.name']));
 
 /** WiFi as a fresh install leaves it: networks named OpenWrt, open, disabled. */
 export function isFreshWifi(wireless: UciConfig): boolean {
-  const ifaces = sectionsOfType(wireless, 'wifi-iface').filter((s) => s['.name'] !== SETUP_IFACE);
+  const ifaces = sectionsOfType(wireless, 'wifi-iface').filter((s) => !isSetupIface(s['.name']));
   return (
     ifaces.length > 0 &&
     ifaces.every((s) => {
@@ -62,7 +65,7 @@ export function setupWifiOps(d: SetupWifi, wireless: UciConfig): UciOp[] {
       ops.push({ op: 'unset', config: 'wireless', section: r['.name'], options: ['disabled'] });
   }
   for (const s of sectionsOfType(wireless, 'wifi-iface')) {
-    if ((str(s.mode) ?? 'ap') !== 'ap' || s['.name'] === SETUP_IFACE) continue;
+    if ((str(s.mode) ?? 'ap') !== 'ap' || isSetupIface(s['.name'])) continue;
     const values: Record<string, UciValue> = { ssid: d.ssid.trim(), encryption: 'sae-mixed', key: d.password };
     ops.push({ op: 'set', config: 'wireless', section: s['.name'], values });
     if (s.disabled !== undefined)
@@ -111,10 +114,11 @@ export function validateRootPassword(pw: string, again: string): string | undefi
 
 /** The setup network's name, while it is there. */
 export function setupNetwork(wireless: UciConfig | undefined): string | undefined {
-  return wireless?.[SETUP_IFACE] ? (str(wireless[SETUP_IFACE].ssid) ?? SETUP_IFACE) : undefined;
+  const s = wireless && setupIfaces(wireless)[0];
+  return s ? (str(s.ssid) ?? s['.name']) : undefined;
 }
 
-/** Remove the setup network (once the new WiFi is joined). */
+/** Remove the setup networks (once the new WiFi is joined). */
 export function removeSetupWifiOps(wireless: UciConfig): UciOp[] {
-  return wireless[SETUP_IFACE] ? [{ op: 'delete', config: 'wireless', section: SETUP_IFACE }] : [];
+  return setupIfaces(wireless).map((s): UciOp => ({ op: 'delete', config: 'wireless', section: s['.name'] }));
 }

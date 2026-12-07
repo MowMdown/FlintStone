@@ -22,6 +22,8 @@ export interface UpdateStatus {
   target: string;
   /** owner/repo checked for updates; empty when the build has none. */
   repo: string;
+  /** The LAN address a fresh install of this build comes up at (builds before it: absent). */
+  lan?: string;
   latest: LatestBuild | null;
   state: 'idle' | 'downloading' | 'verifying' | 'installing' | 'error';
   error: string | null;
@@ -67,8 +69,9 @@ export function useUpdate() {
       check(await call<LatestBuild & { error?: string }>('flintstone.update', 'check', {}, { timeoutMs: 30_000 }));
       await refresh();
     },
-    install: async () => {
-      check(await call<{ error?: string }>('flintstone.update', 'install'));
+    /** fresh: erase everything instead of keeping settings. */
+    install: async (fresh = false) => {
+      check(await call<{ error?: string }>('flintstone.update', 'install', { fresh }));
       setStarted(Date.now());
       await refresh();
     },
