@@ -19,13 +19,21 @@
 import { readfile, writefile, mkdir, access, unlink, lsdir, stat } from 'fs';
 
 const DIR = '/tmp/netui-capture';
-const TCPDUMP = '/usr/sbin/tcpdump';
+const TCPDUMP = '/usr/bin/tcpdump';
 const FILES = ['capture.pcap', 'live.txt', 'tail.txt', 'count', 'err', 'exit', 'pid', 'cur', 'reason', 'stop', 'filter', 'meta.json', 'job.sh'];
 const MAX_SECONDS = 3600;
 const MAX_MB = 100;
 const LINES = 100;
 
 const IFNAME = /^[A-Za-z0-9_@-][A-Za-z0-9._@:-]{0,14}$/;
+
+// ucode regexes cannot hold a NUL, so control characters are checked by code.
+function control(s) {
+	for (let i = 0; i < length(s); i++)
+		if (ord(s, i) < 32 || ord(s, i) == 127)
+			return true;
+	return false;
+}
 
 function interfaces() {
 	const out = [];
@@ -122,7 +130,7 @@ const methods = {
 			if (type(iface) != 'string' || !(iface == 'any' || (match(iface, IFNAME) && access(`/sys/class/net/${iface}`))))
 				return { error: 'unknown interface' };
 			const f = trim(a.filter ?? '');
-			if (length(f) > 512 || match(f, /[\x00-\x1f\x7f]/))
+			if (length(f) > 512 || control(f))
 				return { error: 'the filter is too long or has control characters' };
 			const seconds = int(a.seconds ?? 60);
 			const mb = int(a.max_mb ?? 20);
