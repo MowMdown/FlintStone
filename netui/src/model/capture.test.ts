@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endpoint, hideSelf, parseLine } from './capture';
+import { deviceFilter, endpoint, hideSelf, parseLine } from './capture';
 
 describe('parseLine', () => {
   it('splits a TCP line', () => {
@@ -57,5 +57,13 @@ describe('hideSelf', () => {
 
   it('changes nothing without addresses', () => {
     expect(hideSelf(' port 53 ', [])).toBe('port 53');
+  });
+});
+
+describe('deviceFilter', () => {
+  it('limits the capture to the device addresses', () => {
+    expect(deviceFilter('', ['10.0.0.5'])).toBe('(host 10.0.0.5)');
+    expect(deviceFilter('port 53', ['10.0.0.5', 'fd00::5'])).toBe('(host 10.0.0.5 or host fd00::5) and (port 53)');
+    expect(deviceFilter('port 53', [])).toBe('port 53');
   });
 });

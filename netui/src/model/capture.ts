@@ -83,3 +83,11 @@ export function hideSelf(filter: string, addresses: string[]): string {
   const self = `not ((${hosts}) and (tcp port 80 or tcp port 443))`;
   return f ? `(${f}) and ${self}` : self;
 }
+
+/** Only packets to or from one device: any of its addresses. */
+export function deviceFilter(filter: string, addresses: string[]): string {
+  const f = filter.trim();
+  if (!addresses.length) return f;
+  const hosts = `(${addresses.map((a) => `host ${a}`).join(' or ')})`;
+  return f ? `${hosts} and (${f})` : hosts;
+}

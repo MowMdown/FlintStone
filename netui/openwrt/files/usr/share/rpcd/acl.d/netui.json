@@ -34,7 +34,7 @@
 			"file": {
 				"/usr/sbin/nlbw": [ "exec" ]
 			},
-			"cgi-io": [ "backup" ]
+			"cgi-io": [ "backup", "download" ]
 		},
 		"write": {
 			"ubus": {
