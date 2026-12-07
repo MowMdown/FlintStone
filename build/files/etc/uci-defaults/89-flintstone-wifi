@@ -10,8 +10,11 @@
 # OpenWrt's own networks (default_radioN: "OpenWrt", open, off) stay off for
 # netui's setup to name. Its Finish removes the setup networks, and so does
 # the next boot once setup is done (init.d/flintstone-setupwifi).
-# Runs after every install and upgrade: only WiFi still as OpenWrt made it
-# gets the setup networks.
+# New and fresh installs only: uci-defaults also run after every upgrade that
+# kept settings, and /etc/flintstone/installed (written by the builder's
+# 91-flintstone-settings, after this script) marks those. As a second check,
+# only WiFi still as OpenWrt made it gets the setup networks.
+[ -f /etc/flintstone/installed ] && exit 0
 
 # The radios may not be in the config yet (wifi config runs from hotplug too).
 /sbin/wifi config >/dev/null 2>&1

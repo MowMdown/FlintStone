@@ -18,7 +18,7 @@
 #   TIMEZONE         e.g. "EST5EDT,M3.2.0,M11.1.0" (POSIX TZ) (default UTC)
 #   ZONENAME         e.g. America/New_York, shown in netui (optional)
 #   COUNTRY          WiFi country code, e.g. US (default US). WiFi itself is
-#                    set at first boot by uci-defaults/94-flintstone-wifi:
+#                    set at first boot by uci-defaults/89-flintstone-wifi:
 #                    FlintStone-XXXX with the password on the router's label
 #   EXTRA_PACKAGES   more packages, space separated; "-name" removes one
 #   AGH_VERSION      AdGuard Home release, e.g. v1.0.1 (default: latest)
@@ -233,7 +233,7 @@ BUILD_TAG="$TARGET_NAME-$OPENWRT-$(date -u +%Y%m%d-%H%M%S)"
 	echo "OPENWRT=$OPENWRT"
 	echo "REPO=$UPDATE_REPO"
 	# The LAN address a new (or fresh) install comes up at, for netui's
-	# fresh-install note, and the WiFi country for 94-flintstone-wifi.
+	# fresh-install note, and the WiFi country for 89-flintstone-wifi.
 	if [ -n "${LAN_IP:-}" ]; then check_lan "$LAN_IP"; echo "LAN=$lan_addr"; else echo "LAN=192.168.1.1"; fi
 	echo "COUNTRY=${COUNTRY:-US}"
 } >"$files/etc/flintstone_build"

@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 # The FlintStone-XXXX setup networks (wireless.fs_setup_<radio>, made by
-# uci-defaults/94-flintstone-wifi; fs_setup from older builds) are only for
+# uci-defaults/89-flintstone-wifi; fs_setup from older builds) are only for
 # the first setup. netui's Finish removes them; if setup was done without
 # Finish, remove them at boot: root has a password and another WiFi network
 # is on.

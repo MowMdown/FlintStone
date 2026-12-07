@@ -12,7 +12,7 @@ import { isPlaceholderIface } from './wifi';
 
 /**
  * FlintStone: a fresh install broadcasts "FlintStone-XXXX" with the password
- * on the router's label (fs_setup_<radio>, from uci-defaults/94-flintstone-wifi;
+ * on the router's label (fs_setup_<radio>, from uci-defaults/89-flintstone-wifi;
  * older builds made one open fs_setup) so setup works over WiFi. The wizard
  * leaves them alone until the new WiFi is joined; Finish (or the next boot
  * after setup) removes them.
