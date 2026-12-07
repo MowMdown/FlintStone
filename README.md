@@ -42,6 +42,16 @@ or load balancing. Each device can be pinned to a connection (Clients › the
 device › Settings › Internet connection): WAN1 or WAN2, with or without
 falling back to the other.
 
+Hotel mode (System › Mode): the hotel's WiFi, or the Ethernet jack in the
+room plugged into the WAN port, becomes the internet; your devices stay on
+your own WiFi and the hotel sees one device. Camouflage sets the MAC the hotel
+sees: the router's own, a connected device's (to take over its sign-in or paid
+pass) or one you type. Login mode, on by default, helps the sign-in page load:
+until the internet works, the router uses the hotel's DNS and pauses AdGuard
+Home, DNS over HTTPS, Tailscale and the VPN client, then brings them back.
+Switching back to router mode restores the WAN, WAN2 and Multi-WAN as they
+were. The settings are kept for the next stay (`/etc/config/flintstone`).
+
 ## Layers
 
 - **OS image:** read-only OpenWrt + netui, replaced as a whole on upgrade.

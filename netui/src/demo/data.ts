@@ -329,6 +329,8 @@ export function initialConfigs(): Record<string, UciConfig> {
     nlbwmon: nlbwmon(),
     sqm: withSqm(),
     qosify: fixture(qosify),
+    // FlintStone's own settings (hotel mode), as the image ships them.
+    flintstone: config([['hotel', 'hotel', { uplink: 'wifi', login: '1' }]]),
     upnpd: withUpnp(),
     ddns: withDdns(),
     wifi_schedule: fixture(wifiSchedule),

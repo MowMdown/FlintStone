@@ -267,6 +267,29 @@ login_off() {
 	say "signed in: DNS, AdGuard and VPNs are back"
 }
 
+# Your own WiFi on the hotel's radio follows the hotel network's channel; on
+# a radar-checked (DFS) one it waits a minute or more first. Once it was seen
+# to stay down with hostapd past that check (it never started), so: an AP
+# there without carrier for $STEP x 3 seconds, not in its radar check,
+# restarts the radio, once per connection.
+ap_check() {
+	[ "$(cfg uplink)" = wifi ] && [ -z "$restarted" ] || return 0
+	radio=$(cfg radio)
+	bad=
+	for i in $(ubus call network.wireless status 2>/dev/null | jsonfilter -e "@.$radio.interfaces[@.config.mode='ap'].ifname" 2>/dev/null); do
+		[ "$(cat "/sys/class/net/$i/carrier" 2>/dev/null)" = 1 ] && continue
+		[ "$(ubus call "hostapd.$i" get_status 2>/dev/null | jsonfilter -e '@.status')" = DFS ] && continue
+		bad=1
+	done
+	if [ -n "$bad" ]; then apdown=$((apdown + 1)); else apdown=0; fi
+	[ "$apdown" -ge 3 ] || return 0
+	restarted=1
+	say "your WiFi on $radio did not start next to the hotel's network: restarting the radio"
+	wifi down "$radio"
+	sleep 2
+	wifi up "$radio"
+}
+
 # "<http code> <redirect url>"; code 000 when nothing answered.
 probe() { curl -s -o /dev/null --max-time 5 -w '%{http_code} %{redirect_url}' "$PROBE" 2>/dev/null; }
 
@@ -276,7 +299,7 @@ write_status() { # state portal
 }
 
 run() {
-	fails=0 ok_at=0 state='' since=$(now)
+	fails=0 ok_at=0 state='' since=$(now) restarted='' apdown=0
 	[ -f "$LOGIN" ] && pause
 	while [ -f "$SAVED/active" ]; do
 		r=$(probe)
@@ -306,6 +329,7 @@ run() {
 			fi
 		fi
 		[ "$new" = "$state" ] || { state=$new; since=$(now); }
+		if [ "$state" = connecting ]; then restarted='' apdown=0; else ap_check; fi
 		write_status "$state" "$portal"
 		sleep "$STEP"
 	done

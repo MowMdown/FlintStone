@@ -1,18 +1,21 @@
-// FlintStone: switch between router and access point mode, and confirm a
-// switch to access point mode (it is undone after 10 minutes otherwise).
+// FlintStone: switch between router, access point and hotel mode, and confirm
+// a switch to access point mode (it is undone after 10 minutes otherwise).
+// Hotel mode's settings and sign-in banner: Hotel.tsx.
 
 import { useEffect, useState } from 'preact/hooks';
 import { getSession } from '../../api/ubus';
 import { useMode, type OperatingMode } from '../../api/mode';
-import { useSystemBoard } from '../../api/queries';
+import { useSystemBoard, useUci } from '../../api/queries';
+import { HOTEL_HINT, HotelDetails, HotelDrawer } from './Hotel';
 import { Modal } from '../../components/overlay';
 import { Banner, Button, Card, Detail, Pill } from '../../components/ui';
 
-const LABEL: Record<OperatingMode, string> = { router: 'Router', ap: 'Access point' };
+const LABEL: Record<OperatingMode, string> = { router: 'Router', ap: 'Access point', hotel: 'Hotel' };
 
 const HINT: Record<OperatingMode, string> = {
   router: 'This router connects to the internet and runs your network: addresses, firewall, multi-WAN.',
   ap: 'Behind your main router (like an eero): every port is a switch port, WiFi joins the same network, and devices show up on the main router.',
+  hotel: HOTEL_HINT,
 };
 
 export function localName(hostname: string | undefined): string {
@@ -25,15 +28,16 @@ function minutesLeft(pending: number, now: number, since: number): number {
 }
 
 export function ModeCard() {
-  const { status, set } = useMode();
+  const { status, set, refresh } = useMode();
   const board = useSystemBoard();
   const [asking, setAsking] = useState<OperatingMode | null>(null);
   const [switched, setSwitched] = useState<OperatingMode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [hotelOpen, setHotelOpen] = useState(false);
+  const hotelCfg = useUci('flintstone', status.data?.mode === 'hotel');
   if (!status.data) return null;
   const mode = status.data.mode;
-  const other: OperatingMode = mode === 'router' ? 'ap' : 'router';
   const admin = !getSession()?.readOnly;
   const local = localName(board.data?.hostname);
 
@@ -42,8 +46,10 @@ export function ModeCard() {
     setError(null);
     try {
       await set(asking!);
-      setSwitched(asking);
+      // From hotel mode the address stays the same: nothing to find again.
+      if (mode !== 'hotel') setSwitched(asking);
       setAsking(null);
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -56,14 +62,29 @@ export function ModeCard() {
       title="Mode"
       actions={
         admin && (
-          <Button onClick={() => setAsking(other)} disabled={busy}>
-            Switch to {LABEL[other].toLowerCase()}
-          </Button>
+          <div class="flex flex-wrap gap-2">
+            {mode !== 'ap' && (
+              <Button onClick={() => setHotelOpen(true)} disabled={busy}>
+                {mode === 'hotel' ? 'Hotel settings' : 'Hotel mode'}
+              </Button>
+            )}
+            {mode === 'router' ? (
+              <Button onClick={() => setAsking('ap')} disabled={busy}>
+                Switch to access point
+              </Button>
+            ) : (
+              <Button onClick={() => setAsking('router')} disabled={busy}>
+                Switch to router
+              </Button>
+            )}
+          </div>
         )
       }
     >
       <Detail rows={[['Mode', <Pill>{LABEL[mode]}</Pill>]]} />
+      {mode === 'hotel' && status.data.hotel && <HotelDetails hotel={status.data.hotel} cfg={hotelCfg.data} />}
       <p class="pt-2 text-xs text-muted">{HINT[mode]}</p>
+      {hotelOpen && <HotelDrawer active={mode === 'hotel'} onClose={() => setHotelOpen(false)} />}
       {asking && (
         <Modal
           title={`Switch to ${LABEL[asking].toLowerCase()} mode?`}
@@ -97,6 +118,11 @@ export function ModeCard() {
                   point mode; their settings come back with router mode.
                 </p>
               </>
+            ) : mode === 'hotel' ? (
+              <p>
+                The router leaves the hotel’s network and its WAN goes back to how it was. AdGuard, VPNs and Multi-WAN come
+                back too. This page stays where it is.
+              </p>
             ) : (
               <p>
                 Router mode comes back with the settings it had. Unplug the main router from the LAN ports first (the internet

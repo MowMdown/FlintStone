@@ -71,7 +71,7 @@ const demoUpdate: { tag: string; target: string; repo: string; latest: unknown; 
   error: null,
 };
 
-let demoMode: { mode: 'router' | 'ap'; pending: number | null; router_ip: string | null } = { mode: 'router', pending: null, router_ip: null };
+let demoMode: { mode: 'router' | 'ap' | 'hotel'; pending: number | null; router_ip: string | null; hotel?: unknown } = { mode: 'router', pending: null, router_ip: null };
 import mwanFixture from '../../test/fixtures/ubus/bench-v2/gateway.mwan3.status.json';
 
 type Args = Record<string, unknown>;
@@ -1297,10 +1297,22 @@ export class DemoRouter {
       'flintstone.update.flash': () => ({ error: 'Installing firmware is not part of the demo.' }),
       'flintstone.netboot.status': () => ({ dir: '/usr/share/flintstone/netboot', files: ['netboot.xyz.kpxe', 'netboot.xyz.efi', 'netboot.xyz-arm64.efi'] }),
       'flintstone.adguard.status': () => ({ installed: true, running: true, config: '/etc/adguardhome.yaml', web_port: 3000, dns_port: 53 }),
-      'flintstone.mode.status': () => ({ ...demoMode, now: Math.floor(Date.now() / 1000) }),
+      'flintstone.mode.status': () => {
+        const now = Math.floor(Date.now() / 1000);
+        const h = demoMode.hotel as { state: string; since: number } | null | undefined;
+        if (h?.state === 'login' && now - h.since >= 60) demoMode.hotel = { state: 'online', portal: null, since: now };
+        return { ...demoMode, now };
+      },
       'flintstone.mode.set': (a) => {
-        const mode = a.mode === 'ap' ? 'ap' : 'router';
-        demoMode = { mode, pending: mode === 'ap' ? Math.floor(Date.now() / 1000) + 600 : null, router_ip: mode === 'ap' ? '192.168.1.1' : null };
+        const mode = a.mode === 'ap' || a.mode === 'hotel' ? a.mode : 'router';
+        const now = Math.floor(Date.now() / 1000);
+        demoMode = {
+          mode,
+          pending: mode === 'ap' ? now + 600 : null,
+          router_ip: mode === 'ap' ? '192.168.1.1' : null,
+          // The demo signs in to the "hotel" by itself after a minute.
+          hotel: mode === 'hotel' ? { state: 'login', portal: 'http://connectivitycheck.gstatic.com/generate_204', since: now } : null,
+        };
         return { result: true };
       },
       'flintstone.mode.confirm': () => {

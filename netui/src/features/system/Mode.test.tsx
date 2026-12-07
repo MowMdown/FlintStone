@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { resetRouter, router } from '../../../test/fakeRouter';
 import { fastDeps, renderApp } from '../../../test/renderApp';
 import { seedMode } from '../../../test/fakeReads/mode';
+import { applyReviewed } from '../../../test/applyFlow';
 import { localName } from './Mode';
 
 vi.mock('../../api/ubus', async (orig) => (await import('../../../test/fakeRouter')).fakeUbusModule(await orig()));
@@ -48,6 +49,38 @@ describe('operating mode (FlintStone)', () => {
     await screen.findByText('Access point');
     expect(screen.queryByRole('button', { name: /Switch to/ })).toBeNull();
     expect(screen.queryByText(/Access point mode is on/)).toBeNull();
+  });
+
+  it('switches to hotel mode over Ethernet with a cloned MAC, saving the settings first', async () => {
+    resetRouter({ flintstone: { hotel: { '.anonymous': false, '.index': 0, '.name': 'hotel', '.type': 'hotel', uplink: 'wifi', login: '1' } } });
+    seedMode(router);
+    renderApp('#/settings/system');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hotel mode' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Ethernet/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Type one' }));
+    fireEvent.input(screen.getByLabelText('MAC address'), { target: { value: '12-34-56-78-9A-BC' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to hotel mode' }));
+    await applyReviewed();
+    await waitFor(() => expect(modeCalls('set').map((c) => c.args.mode)).toEqual(['hotel']));
+    expect(router.configs.flintstone!.hotel).toMatchObject({ uplink: 'ethernet', macaddr: '12:34:56:78:9a:bc', login: '1' });
+    expect(router.configs.flintstone!.hotel!.ssid).toBeUndefined();
+  });
+
+  it('shows the hotel sign-in banner with a link to the page, and switches back to router mode in place', async () => {
+    resetRouter({ flintstone: { hotel: { '.anonymous': false, '.index': 0, '.name': 'hotel', '.type': 'hotel', uplink: 'wifi', ssid: 'Hotel Guest', login: '1' } } });
+    seedMode(router, { mode: 'hotel', hotel: { state: 'login', portal: 'http://portal.example/login', since: 0 } });
+    renderApp('#/settings/system');
+    const link = await screen.findByRole('link', { name: /Open the sign-in page/ });
+    expect(link.getAttribute('href')).toBe('http://portal.example/login');
+    expect(await screen.findByText('Hotel WiFi: Hotel Guest')).toBeTruthy();
+    expect(screen.getByText('Sign-in needed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to router' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/leaves the hotel’s network/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Switch' }));
+    await waitFor(() => expect(modeCalls('set').map((c) => c.args.mode)).toEqual(['router']));
+    await waitFor(() => expect(screen.queryByText(/Sign in to the hotel/)).toBeNull());
+    expect(screen.queryByText('Switching…')).toBeNull();
   });
 
   it('names the router on the local network', () => {

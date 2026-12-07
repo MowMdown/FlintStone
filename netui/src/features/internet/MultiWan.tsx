@@ -23,6 +23,7 @@ import {
 import { normalizeScan, type Neighbor } from '../../model/rf';
 import { assignedDevices, WAN_CHOICES } from '../../model/wanChoice';
 import { BAND_LABEL, frequencyBand, type Band } from '../../model/wifi';
+import { isDfs } from '../../model/radio';
 import { sectionsOfType, str } from '../../api/uci';
 import { useDraft } from '../../lib/useDraft';
 import { Drawer, Modal } from '../../components/overlay';
@@ -45,7 +46,7 @@ const SOURCE_TEXT: Record<Wan2Source, { label: string; hint: string }> = {
 };
 const SOURCE_ICON = { port: IconEthernet, wifi: IconWifi, usb: IconPhone };
 
-const SECURITY_LABEL: Record<StaSecurity, string> = {
+export const SECURITY_LABEL: Record<StaSecurity, string> = {
   none: 'Open (no password)',
   owe: 'Enhanced Open (OWE)',
   psk2: 'WPA2',
@@ -54,7 +55,7 @@ const SECURITY_LABEL: Record<StaSecurity, string> = {
 };
 
 /** Radios by band from the wireless config: { radio0: '2g', ... }. */
-function radioBands(wireless: UciConfig | undefined): { name: string; band: Band }[] {
+export function radioBands(wireless: UciConfig | undefined): { name: string; band: Band }[] {
   return sectionsOfType(wireless ?? {}, 'wifi-device').flatMap((r) => {
     const band = str(r.band) as Band | undefined;
     return band ? [{ name: r['.name'], band }] : [];
@@ -67,12 +68,17 @@ export function sourceLabel(m: MultiWan): string {
   return m.port ?? '?';
 }
 
+/** What the network picker fills in: WAN2's repeater or hotel mode's WiFi. */
+export type StaDraft = Pick<MultiWanDraft, 'radio' | 'ssid' | 'security' | 'key'>;
+
+const DFS_HINT = 'Radar-checked (DFS) channel: WiFi on this radio pauses for about a minute while it connects.';
+
 /**
- * Nearby networks to join as WAN2. Scans every radio's access point once
- * (scanning briefly takes the radio off-channel), strongest first, one row per
- * network name and band.
+ * Nearby networks to join as a WiFi client. Scans every radio's access point
+ * once (scanning briefly takes the radio off-channel), strongest first, one
+ * row per network name and band.
  */
-function NetworkPicker({ radios, draft, update }: { radios: { name: string; band: Band }[]; draft: MultiWanDraft; update: (p: Partial<MultiWanDraft>) => void }) {
+export function NetworkPicker({ radios, draft, update }: { radios: { name: string; band: Band }[]; draft: StaDraft; update: (p: Partial<StaDraft>) => void }) {
   const live = useWifiState();
   const seen = new Set<string>();
   const aps = live.devices.filter((d) => {
@@ -122,6 +128,11 @@ function NetworkPicker({ radios, draft, update }: { radios: { name: string; band
                 >
                   <span class="min-w-0 flex-1 truncate">{n.ssid}</span>
                   {n.security !== 'Open' && <IconLock size={12} class="text-muted" />}
+                  {n.band === '5g' && isDfs(n.mhz) && (
+                    <span class="text-xs text-warn" title={DFS_HINT}>
+                      DFS
+                    </span>
+                  )}
                   <span class="text-xs text-muted">{BAND_LABEL[n.band]}</span>
                   <span class="w-16 text-right font-mono text-xs text-muted">{n.signal} dBm</span>
                 </button>

@@ -24,6 +24,7 @@ import { Notifications } from './Notifications';
 import { Search } from './Search';
 import { InsecureBanner } from './InsecureBanner';
 import { ModeBanner } from '../features/system/Mode';
+import { HotelBanner } from '../features/system/Hotel';
 import { UpgradeBanner } from '../features/system/Images';
 
 const NAV = [
@@ -211,6 +212,7 @@ export function Shell({
         )}
         <InsecureBanner />
         <ModeBanner />
+        <HotelBanner />
         <UpgradeBanner />
         {banner}
         <main class="min-h-0 flex-1 overflow-y-auto pb-14 md:pb-0">{children}</main>

@@ -1,4 +1,4 @@
-// flintstone.mode (FlintStone's router/access point switch) for component
+// flintstone.mode (FlintStone's router/access point/hotel switch) for component
 // tests. Unseeded routers do not have it, like plain netui.
 
 import type { FakeReadHandler, FakeRouter } from '../fakeRouter';
@@ -19,6 +19,7 @@ export const handle: FakeReadHandler = (object, method, args, router) => {
     const mode = args.mode as ModeStatus['mode'];
     s.pending = mode === 'ap' ? s.now + 600 : null;
     s.router_ip = mode === 'ap' ? '192.168.1.1' : null;
+    s.hotel = mode === 'hotel' ? { state: 'login', portal: 'http://portal.example/login', since: s.now } : null;
     s.mode = mode;
     return { result: true };
   }
