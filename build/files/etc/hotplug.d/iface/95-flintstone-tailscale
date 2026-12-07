@@ -1,0 +1,22 @@
+#!/bin/sh
+# FlintStone: Tailscale starts at boot before the internet is up; its first
+# sign-in fails ("network is unreachable") and it can stay stuck in NoState
+# after the WAN comes up. When a WAN comes up, restart it if it is stuck.
+# A working or signed-out Tailscale is left alone.
+
+[ "$ACTION" = ifup ] || exit 0
+case "$INTERFACE" in loopback|lan*|tailscale*) exit 0 ;; esac
+[ -x /usr/sbin/tailscale ] || exit 0
+/etc/init.d/tailscale enabled || exit 0
+
+# Two WANs coming up together: one check.
+mkdir /var/lock/flintstone-tailscale 2>/dev/null || exit 0
+(
+	trap 'rmdir /var/lock/flintstone-tailscale' EXIT
+	# Give the daemon a moment to sign in on its own first.
+	sleep 20
+	state=$(/usr/sbin/tailscale status --json 2>/dev/null | jsonfilter -e '@.BackendState')
+	[ "$state" = NoState ] || exit 0
+	logger -t flintstone-tailscale "stuck in NoState after $INTERFACE came up: restarting"
+	/etc/init.d/tailscale restart
+) </dev/null >/dev/null 2>&1 &
