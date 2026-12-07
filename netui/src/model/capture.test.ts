@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endpoint, parseLine } from './capture';
+import { endpoint, hideSelf, parseLine } from './capture';
 
 describe('parseLine', () => {
   it('splits a TCP line', () => {
@@ -44,5 +44,18 @@ describe('parseLine', () => {
 describe('endpoint', () => {
   it('leaves a host without a port alone', () => {
     expect(endpoint('1.1.1.1')).toEqual({ host: '1.1.1.1', port: undefined });
+  });
+});
+
+describe('hideSelf', () => {
+  it('leaves out web traffic to the router', () => {
+    expect(hideSelf('', ['10.0.0.1'])).toBe('not ((host 10.0.0.1) and (tcp port 80 or tcp port 443))');
+    expect(hideSelf('port 53', ['10.0.0.1', 'fd00::1'])).toBe(
+      '(port 53) and not ((host 10.0.0.1 or host fd00::1) and (tcp port 80 or tcp port 443))',
+    );
+  });
+
+  it('changes nothing without addresses', () => {
+    expect(hideSelf(' port 53 ', [])).toBe('port 53');
   });
 });

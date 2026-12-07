@@ -74,3 +74,12 @@ export function parseLine(line: string): CaptureRow {
   }
   return { ...base, source: '', destination: '', proto: 'Other', info: body };
 }
+
+/** Adds "not netui": leaves out web traffic to and from the router's own addresses. */
+export function hideSelf(filter: string, addresses: string[]): string {
+  const f = filter.trim();
+  if (!addresses.length) return f;
+  const hosts = addresses.map((a) => `host ${a}`).join(' or ');
+  const self = `not ((${hosts}) and (tcp port 80 or tcp port 443))`;
+  return f ? `(${f}) and ${self}` : self;
+}

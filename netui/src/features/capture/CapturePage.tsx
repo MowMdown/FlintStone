@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useCapture, downloadCapture } from '../../api/capture';
 import { useInterfaces } from '../../api/queries';
 import type { CaptureInfo } from '../../api/types';
-import { parseLine, type CaptureProto } from '../../model/capture';
+import { hideSelf, parseLine, type CaptureProto } from '../../model/capture';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { IconDownload } from '../../components/icons';
 import { Banner, Button, Card, Dot, Empty, Field, FieldAction, Meter, Page, Pill, Spinner, Stat, ToggleRow } from '../../components/ui';
@@ -22,7 +22,6 @@ const PRESETS = [
   { label: 'DNS', filter: 'port 53' },
   { label: 'DHCP', filter: 'port 67 or port 68' },
   { label: 'Web', filter: 'tcp port 80 or tcp port 443' },
-  { label: 'Not this page', filter: 'not (tcp port 80 or tcp port 443)' },
 ];
 
 type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'accent';
@@ -63,7 +62,10 @@ function useInterfaceOptions(names: string[]) {
     }
     const named = names.filter((n) => nets.has(n)).map((n) => ({ value: n, label: `${nets.get(n)!.join(', ')} (${n})` }));
     const rest = names.filter((n) => !nets.has(n)).map((n) => ({ value: n, label: n }));
-    return [...named, { value: 'any', label: 'All interfaces' }, ...rest];
+    const own = (ifaces.data?.interface ?? []).flatMap((i) =>
+      [...(i['ipv4-address'] ?? []), ...(i['ipv6-address'] ?? [])].map((a) => a.address),
+    );
+    return { options: [...named, { value: 'any', label: 'All interfaces' }, ...rest], own: [...new Set(own)] };
   }, [ifaces.data, names]);
 }
 
@@ -76,12 +78,13 @@ function Setup({
   disabled: boolean;
   onStart: (a: { interface: string; filter: string; seconds: number; max_mb: number; headers_only: boolean }) => Promise<void>;
 }) {
-  const options = useInterfaceOptions(interfaces);
+  const { options, own } = useInterfaceOptions(interfaces);
   const [iface, setIface] = useState('');
   const [filter, setFilter] = useState('');
   const [seconds, setSeconds] = useState(60);
   const [mb, setMb] = useState(20);
   const [headers, setHeaders] = useState(true);
+  const [hide, setHide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const chosen = iface || options[0]?.value || 'any';
@@ -91,7 +94,7 @@ function Setup({
     setBusy(true);
     setError(undefined);
     try {
-      await onStart({ interface: chosen, filter: filter.trim(), seconds, max_mb: mb, headers_only: headers });
+      await onStart({ interface: chosen, filter: hide ? hideSelf(filter, own) : filter.trim(), seconds, max_mb: mb, headers_only: headers });
     } catch (err) {
       setError(message(err));
     } finally {
@@ -171,6 +174,12 @@ function Setup({
             </button>
           ))}
         </div>
+        <ToggleRow
+          label="Hide netUI traffic"
+          hint="Leaves out this page talking to the router. Web traffic to the internet stays in."
+          checked={hide}
+          onChange={setHide}
+        />
         <ToggleRow
           label="Headers only"
           hint="Keeps the first 128 bytes of each packet: addresses and ports, not page contents or passwords."

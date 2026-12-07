@@ -29,7 +29,9 @@ describe('Packet Capture', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start Capture/ }));
     await vi.waitFor(() => expect(router.calls.some((c) => c.method === 'start')).toBe(true));
     const start = router.calls.find((c) => c.object === 'netui.capture' && c.method === 'start')!;
-    expect(start.args).toMatchObject({ filter: 'port 53', seconds: 60, max_mb: 20, headers_only: true });
+    expect(start.args).toMatchObject({ seconds: 60, max_mb: 20, headers_only: true });
+    // Hide netUI traffic is on by default.
+    expect(start.args.filter).toMatch(/^\(port 53\) and not \(\(host .+\) and \(tcp port 80 or tcp port 443\)\)$/);
   });
 
   it('shows packets as table rows', async () => {
