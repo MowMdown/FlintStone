@@ -11,6 +11,7 @@ import { SpeedTestCard } from './SpeedTest';
 import { MultiWanCard } from './MultiWan';
 import { QosCard } from './Qos';
 import { OffloadCard } from './Offload';
+import { PacketSteeringCard } from './PacketSteering';
 import { Wan2StatusCard } from './Wan2';
 import { readMultiWan, WAN2 } from '../../model/multiwan';
 import type { UciConfig } from '../../api/types';
@@ -110,6 +111,7 @@ export function InternetPage() {
           <SpeedTestCard />
           {qosify.data ? <QosCard cfg={qosify.data} wan2={wan2Label(network.data)} fw={firewall.data} /> : sqm.data && l3 && <SqmCard cfg={sqm.data} wanL3={l3} fw={firewall.data} />}
           {firewall.data && <OffloadCard fw={firewall.data} sqm={sqm.data} qosify={qosify.data} />}
+          <PacketSteeringCard network={network.data} />
           {upnpd.data && !gone('upnp') && <UpnpCard cfg={upnpd.data} />}
           {ddns.data && !gone('ddns') && wan && <DdnsCard cfg={ddns.data} wan={wan.section} wan6={wan.v6?.section} />}
           {missing.map(([, addon, title, text]) => (
